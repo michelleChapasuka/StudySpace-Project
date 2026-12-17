@@ -2,6 +2,12 @@
 
 StudySpace is a personal study workspace for a 24-week mathematics, physics, chemistry and biology programme. It starts with the curriculum and suggested allocation. Your study history starts empty.
 
+## Spanish lessons
+
+Open **Spanish Lessons** under **Learning Tools** for six short beginner lessons. Each lesson introduces useful phrases, then asks you to answer a three-turn guided conversation in Spanish. Use **Hear** to play Spanish audio, **Repeat** or **Speak** for microphone transcription, or type an answer. Completed lessons are saved with your other programme records and included in JSON backups and account sync when configured.
+
+The practice partner follows prepared prompts and accepts a few expected response patterns. It does not generate open conversations or assess pronunciation accuracy. Speech playback uses the browser's Spanish voice; microphone transcription depends on browser support and may use the browser vendor's online speech service. If either feature is unavailable, the lesson text and typed conversation remain usable. No AI API or key is required.
+
 ## Run locally
 
 Using Node.js 22 or newer:

@@ -4,7 +4,7 @@ import {
  Activity, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen, CalendarDays, ChartNoAxesColumnIncreasing,
  Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, ClipboardCheck, Clock3, FlaskConical, GraduationCap,
  LayoutDashboard, Leaf, LibraryBig, ListTodo, Menu, Moon, NotebookPen, PanelLeftClose, Pause, Play, Plus, RotateCcw,
- Settings, Sparkles, Square, Sun, Target, Timer, X, Atom, Calculator, Award
+ Settings, Sparkles, Square, Sun, Target, Timer, X, Atom, Calculator, Award, Languages
 } from 'lucide-react'
 import type {Session} from '@supabase/supabase-js'
 import {
@@ -22,11 +22,12 @@ import {SchoolCurriculum} from './SchoolCurriculum'
 import {blockUnlocked, checkpointQuestions} from './school-checkpoints'
 import {SchoolCheckpoint} from './SchoolCheckpoint'
 import {TopicResources} from './TopicResources'
+import {SpanishLessons} from './SpanishLessons'
 import './style.css'
 
 const navigation = [
  ['Overview',LayoutDashboard],['Curriculum',BookOpen],['Study Planner',CalendarDays],['Study Timer',Timer],['Journal',NotebookPen],
- ['Assessments',ClipboardCheck],['Certificates',Award],['Revision',RotateCcw],['Resources',LibraryBig],['Analytics',ChartNoAxesColumnIncreasing],['Goals',Target]
+ ['Assessments',ClipboardCheck],['Certificates',Award],['Revision',RotateCcw],['Resources',LibraryBig],['Analytics',ChartNoAxesColumnIncreasing],['Goals',Target],['Spanish Lessons',Languages]
 ] as const
 type Page = typeof navigation[number][0]
 const subjectIcons = [Calculator,Atom,FlaskConical,Leaf]
@@ -37,7 +38,8 @@ const descriptions: Record<Page,string> = {
  'Study Timer':'Track active study time and keep a record of every session.', Journal:'Keep your notes, questions and reflections in one place.',
  Assessments:'Record results, compare attempts and learn from mistakes.', Revision:'Revisit difficult topics and record what you can recall and apply.',
  Resources:'Organise learning materials by subject and curriculum topic.', Analytics:'Explore and export progress from your recorded activities.',
- Goals:'Set targets and track your programme milestones.', Certificates:'Plan milestone assessments and keep a portfolio of certificates and badges.'
+ Goals:'Set targets and track your programme milestones.', Certificates:'Plan milestone assessments and keep a portfolio of certificates and badges.',
+ 'Spanish Lessons':'Learn useful Spanish by listening, speaking and practising short conversations.'
 }
 function Subject({name}:{name:string}) {
  const ix=refresherSubjects.findIndex(s=>s===name)
@@ -556,7 +558,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
    <Panel title="Programme milestones"><div className="records">{milestones.map(([label,done])=><div className="record" key={label}><span className="subject-icon s0"><Target size={16}/></span><div><strong>{label}</strong></div><Badge>{done?'Complete':'Upcoming'}</Badge></div>)}</div></Panel>
   </>
  }
- const pageContent:Record<Page,()=>ReactNode>={Overview:renderDashboard,Curriculum:renderCurriculum,'Study Planner':renderPlanner,'Study Timer':renderTimer,Journal:renderJournal,Assessments:renderAssessments,Certificates:renderCertificates,Revision:renderRevision,Resources:renderResources,Analytics:renderAnalytics,Goals:renderGoals}
+ const pageContent:Record<Page,()=>ReactNode>={Overview:renderDashboard,Curriculum:renderCurriculum,'Study Planner':renderPlanner,'Study Timer':renderTimer,Journal:renderJournal,Assessments:renderAssessments,Certificates:renderCertificates,Revision:renderRevision,Resources:renderResources,Analytics:renderAnalytics,Goals:renderGoals,'Spanish Lessons':()=> <SpanishLessons progress={data.settings.find(row=>row.id==='spanish-lessons-v1')} onSave={row=>update('settings',row)}/>}
  const actions:Partial<Record<Page,[Kind,string]>>={Curriculum:['topics','Add topic'],'Study Planner':['plans','Add activity'],Journal:['journal','New entry'],Assessments:['assessments','Add assessment'],Revision:['reviews','Schedule a review'],Resources:['resources','Save resource'],Goals:['goals','Add goal']}
  const action=actions[page]
  return <div className={'shell '+(collapsed?'collapsed ':'')+(drawer?'drawer-open':'')}>
