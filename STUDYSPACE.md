@@ -34,6 +34,10 @@ Reminders appear inside StudySpace. Active timers stay on the device that starte
 
 ## Milestone assessments and certificates
 
+In the refresher programme, open **Certificates → Milestone pathways** and choose a subject and a week 4, 8, 12, 16, 20 or 24 milestone. **Take four-week check** opens a short StudySpace assessment with one question from each of that subject’s four weekly topics. Results, time and missed questions are saved in Assessment history for revision. The built-in check is a self-assessment and does not issue a certificate.
+
+The same milestone offers DBE Mathematics, Physical Sciences or Life Sciences past papers. Choose questions that match the material already covered, then use **Record past-paper result** to save your score. A full senior-school paper may cover material from later weeks. Certificate suggestions are separate full provider courses; their award, fees and current availability must be confirmed with the provider before enrolling. Spanish lessons have no milestone assessments.
+
 Open **Assessments → Explore pathways** or **Certificates**. Choose a subject and a milestone at weeks 4, 8, 12, 16, 20 or 24. Each pathway links topic practice, a timed milestone assessment and portfolio evidence. Suggested course timing helps planning. You can choose the date of each planned exam. Complete the provider’s full syllabus and check its award requirements before taking the external exam.
 
 The course list uses the student’s suggested Saylor University and OpenLearn routes. DBE past papers support timed Mathematics, Physical Sciences and Life Sciences practice. Provider sites were blocked by the Cloud network policy during development, so link access, certificate availability, fees, passing scores and badge requirements remain unverified. Saylor maths and physics links lead to their catalogues. Search for the course code shown in StudySpace. Exams and badge activities are completed on the provider’s website.

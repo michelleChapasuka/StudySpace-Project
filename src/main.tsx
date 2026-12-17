@@ -483,6 +483,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
    school={Boolean(profile)}
    onEdit={setEditor}
    onDelete={row=>remove('credentials',row)}
+   onSaveMilestone={(assessment,errors)=>save([{kind:'assessments',id:assessment.id,row:assessment},...errors.map(row=>({kind:'errors' as const,id:row.id,row}))])}
    onExport={rows=>{
     const portfolio=rows.map(row=>({
      title:row.title,issuer:row.issuer,subject:row.subject,type:row.type,date:row.date,

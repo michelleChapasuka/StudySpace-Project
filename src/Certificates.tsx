@@ -21,6 +21,8 @@ import {
   type Course
 } from './pathways'
 import type { Editor } from './forms'
+import { MilestoneAssessment } from './MilestoneAssessment'
+import { milestoneQuestions } from './milestone-questions'
 
 type Props = {
   data: Data
@@ -31,6 +33,7 @@ type Props = {
   onEdit: (editor: Editor) => void
   onDelete: (row: Row) => void
   onExport: (rows: Row[]) => void
+  onSaveMilestone: (assessment: Row, errors: Row[]) => boolean
 }
 
 function ProviderLink({ url, children }: { url: string; children: ReactNode }) {
@@ -43,16 +46,18 @@ function ProviderLink({ url, children }: { url: string; children: ReactNode }) {
   ) : null
 }
 
-export function Certificates({ data, topics, currentWeek, subjects=refresherSubjects, school=false, onEdit, onDelete, onExport }: Props) {
+export function Certificates({ data, topics, currentWeek, subjects=refresherSubjects, school=false, onEdit, onDelete, onExport, onSaveMilestone }: Props) {
   const [subject, setSubject] = useState<string>(subjects[0])
   const [phase, setPhase] = useState(Math.floor((currentWeek - 1) / 4))
   const [view, setView] = useState(school?'My certificates':'Milestone pathways')
   const [query, setQuery] = useState('')
+  const [taking, setTaking] = useState(false)
   const endWeek = (phase + 1) * 4
   const phaseTopics = topics.filter(
     (topic) => topic.subject === subject && Number(topic.week) > phase * 4 && Number(topic.week) <= endWeek
   )
   const phaseTopicIds = new Set(phaseTopics.map((topic) => topic.id))
+  const questions = milestoneQuestions(subject, endWeek, topics)
   const practice = data.sessions.filter(
     (session) =>
       session.subject === subject &&
@@ -255,13 +260,15 @@ export function Certificates({ data, topics, currentWeek, subjects=refresherSubj
                 <ClipboardCheck size={22} />
                 <h3>Timed assessment</h3>
                 <p>Results recorded for this milestone · {milestoneResults.length}</p>
+                {questions.length === 4 && <button className="button primary" onClick={() => setTaking(true)}>Take four-week check</button>}
+                <small>{questions.length === 4 ? 'Four StudySpace questions, one per weekly topic. Your score and missed questions are saved for revision.' : 'The built-in check needs a topic in each of these four weeks. Restore or add the missing weekly topics to enable it.'}</small>
                 <ProviderLink url={papersUrl}>Find DBE past papers</ProviderLink>
                 <small>
                   {subject === 'Physics' || subject === 'Chemistry'
-                    ? 'Choose Physical Sciences papers and record the relevant section.'
+                    ? 'Choose Physical Sciences papers and record the relevant section. Early phases may need individual questions rather than a full paper.'
                     : subject === 'Biology'
-                      ? 'Choose Life Sciences papers.'
-                      : 'Choose Mathematics papers.'}
+                      ? 'Choose Life Sciences papers. Match individual questions to the topics you have studied.'
+                      : 'Choose Mathematics papers. Match individual questions to the topics you have studied.'}
                 </small>
                 <button
                   className="text-btn"
@@ -273,14 +280,15 @@ export function Certificates({ data, topics, currentWeek, subjects=refresherSubj
                         subject,
                         scope: 'Phase',
                         week: String(endWeek),
-                        provider: 'DBE / personal milestone check',
+                        provider: 'DBE past paper · selected questions',
                         sourceUrl: papersUrl,
-                        topicsAssessed: phaseTopics.map((topic) => topic.title).join('; ')
+                        topicsAssessed: phaseTopics.map((topic) => topic.title).join('; '),
+                        notes: 'Select questions from a past paper that match the topics covered in this four-week block. Record the marks for those questions only.'
                       }
                     })
                   }
                 >
-                  Record milestone result
+                  Record past-paper result
                 </button>
               </article>
               <article>
@@ -325,10 +333,9 @@ export function Certificates({ data, topics, currentWeek, subjects=refresherSubj
           <section className="panel">
             <header className="panel-header">
               <div>
-                <h2>Suggested free certificate routes</h2>
+                <h2>Suggested certificate routes</h2>
                 <p>
-                  Check the current certificate cost, pass mark, account requirements and resit rules on the
-                  provider’s site.
+                  These are full external courses, separate from StudySpace’s four-week checks. Confirm current free access, award cost, pass mark and resit rules on the provider’s site.
                 </p>
               </div>
             </header>
@@ -357,6 +364,7 @@ export function Certificates({ data, topics, currentWeek, subjects=refresherSubj
               Saylor certificate guidance <ArrowUpRight size={14} />
             </a>
           </section>
+          {taking && <MilestoneAssessment key={subject + endWeek} subject={subject} endWeek={endWeek} questions={questions} topics={topics} onClose={() => setTaking(false)} onSave={onSaveMilestone}/>}
         </>
       ) : (
         <section className="panel portfolio-panel">
