@@ -16,7 +16,7 @@ test('every refresher topic has usable provider routes and search terms', () => 
     assert.ok(routes.length > 0)
     for (const route of routes) {
       assert.ok(providers.has(new URL(route.url).hostname))
-      assert.ok(new URL(route.url).pathname.startsWith('/'))
+      assert.equal(new URL(route.url).pathname, '/')
       assert.ok(route.path)
       assert.ok(route.terms.length > 0)
       assert.ok(route.terms.every((term) => term.trim()))

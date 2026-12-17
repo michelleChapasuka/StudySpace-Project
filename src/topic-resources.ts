@@ -378,23 +378,6 @@ function providerTerms(vocabulary: [RegExp, string[]][], title: string, fallback
   ]
   return matches.length ? matches.slice(0, 5) : fallback
 }
-// Khan Academy course locations are shared across curricula; the school syllabus remains authoritative.
-function khanCourse(topic: Row, profile: SchoolProfile | null) {
-  const n = Number(profile?.level.match(/\d+/)?.[0] || 0)
-  if (topic.subject === 'Mathematics') {
-    if (profile?.curriculum === 'us' && n >= 6 && n <= 8)
-      return { name: `${n}th grade math`, url: `https://www.khanacademy.org/math/cc-${n === 6 ? 'sixth' : n === 7 ? 'seventh' : 'eighth'}-grade-math` }
-    if (n && n <= 8) return { name: 'Pre-algebra', url: 'https://www.khanacademy.org/math/pre-algebra' }
-    if (/calculus|differentiat|integrat|limit/i.test(topic.title)) return { name: 'AP/College Calculus AB', url: 'https://www.khanacademy.org/math/ap-calculus-ab' }
-    if (/trigonom/i.test(topic.title)) return { name: 'Trigonometry', url: 'https://www.khanacademy.org/math/trigonometry' }
-    if (/statistic|probability/i.test(topic.title)) return { name: 'Statistics and probability', url: 'https://www.khanacademy.org/math/statistics-probability' }
-    return { name: n >= 12 || /logarithm|exponential/i.test(topic.title) ? 'Algebra 2' : 'Algebra 1', url: n >= 12 || /logarithm|exponential/i.test(topic.title) ? 'https://www.khanacademy.org/math/algebra2' : 'https://www.khanacademy.org/math/algebra' }
-  }
-  if (['Physics', 'Physical Sciences'].includes(topic.subject)) return { name: 'High school physics', url: 'https://www.khanacademy.org/science/high-school-physics' }
-  if (topic.subject === 'Chemistry') return { name: 'High school chemistry', url: 'https://www.khanacademy.org/science/hs-chemistry' }
-  if (['Biology', 'Life Sciences'].includes(topic.subject)) return { name: 'High school biology', url: 'https://www.khanacademy.org/science/hs-biology' }
-  return null
-}
 export function topicResourceRoutes(topic: Row, profile: SchoolProfile | null): ResourceRoute[] {
   const title = topic.title.toLowerCase()
   let mappings: Mapping[] =
@@ -406,12 +389,11 @@ export function topicResourceRoutes(topic: Row, profile: SchoolProfile | null): 
   const found = mappings.filter((item) => item.match.test(title))
   const terms = [...new Set(found.flatMap((item) => item.terms))].slice(0, 8)
   const paths = [...new Set(found.map((item) => item.path))].slice(0, 2)
-  const course = khanCourse(topic, profile)
   const routes: ResourceRoute[] = [
     {
       provider: 'Khan Academy',
-      url: course?.url || 'https://www.khanacademy.org/',
-      path: course ? `${course.name} → ${terms[0] || topic.title} (unit) → Choose a lesson` : paths.join(' / ') || 'Use the site’s search',
+      url: 'https://www.khanacademy.org/',
+      path: paths.join(' / ') || 'Use the site’s search',
       terms: terms.length ? terms : [topic.title],
       purpose: 'Lessons and practice exercises'
     }
