@@ -476,6 +476,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
  }
  function renderCertificates(){
   return <Certificates
+   account={account}
    data={data}
    topics={allTopics}
    currentWeek={week}

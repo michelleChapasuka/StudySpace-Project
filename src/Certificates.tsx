@@ -22,9 +22,11 @@ import {
 } from './pathways'
 import type { Editor } from './forms'
 import { MilestoneAssessment } from './MilestoneAssessment'
-import { milestoneQuestions } from './milestone-questions'
+import { milestoneExamQuestions } from './milestone-exams'
+import { milestonePhaseTopics, milestoneReadiness } from './milestone-access'
 
 type Props = {
+  account: string
   data: Data
   topics: Row[]
   currentWeek: number
@@ -46,18 +48,17 @@ function ProviderLink({ url, children }: { url: string; children: ReactNode }) {
   ) : null
 }
 
-export function Certificates({ data, topics, currentWeek, subjects=refresherSubjects, school=false, onEdit, onDelete, onExport, onSaveMilestone }: Props) {
+export function Certificates({ account, data, topics, currentWeek, subjects=refresherSubjects, school=false, onEdit, onDelete, onExport, onSaveMilestone }: Props) {
   const [subject, setSubject] = useState<string>(subjects[0])
   const [phase, setPhase] = useState(Math.floor((currentWeek - 1) / 4))
   const [view, setView] = useState(school?'My certificates':'Milestone pathways')
   const [query, setQuery] = useState('')
   const [taking, setTaking] = useState(false)
   const endWeek = (phase + 1) * 4
-  const phaseTopics = topics.filter(
-    (topic) => topic.subject === subject && Number(topic.week) > phase * 4 && Number(topic.week) <= endWeek
-  )
+  const phaseTopics = milestonePhaseTopics(subject, endWeek, topics)
   const phaseTopicIds = new Set(phaseTopics.map((topic) => topic.id))
-  const questions = milestoneQuestions(subject, endWeek, topics)
+  const questions = milestoneExamQuestions(subject, endWeek, topics)
+  const access = milestoneReadiness(subject, endWeek, topics, data.sessions)
   const practice = data.sessions.filter(
     (session) =>
       session.subject === subject &&
@@ -79,6 +80,7 @@ export function Certificates({ data, topics, currentWeek, subjects=refresherSubj
     )
     .sort((a, b) => b.date.localeCompare(a.date))
   const subjectCourses = certificateCourses.filter((course) => course.subject === subject)
+  const phaseCourses = subjectCourses.filter((course) => course.week > endWeek - 4 && course.week <= endWeek)
 
   function recordCredential(course?: Course) {
     onEdit({
@@ -260,8 +262,8 @@ export function Certificates({ data, topics, currentWeek, subjects=refresherSubj
                 <ClipboardCheck size={22} />
                 <h3>Timed assessment</h3>
                 <p>Results recorded for this milestone · {milestoneResults.length}</p>
-                {questions.length === 4 && <button className="button primary" onClick={() => setTaking(true)}>Take four-week check</button>}
-                <small>{questions.length === 4 ? 'Four StudySpace questions, one per weekly topic. Your score and missed questions are saved for revision.' : 'The built-in check needs a topic in each of these four weeks. Restore or add the missing weekly topics to enable it.'}</small>
+                {questions.length > 0 && <button className="button primary" disabled={!access.ready} onClick={() => setTaking(true)}>Take {questions.length}-question exam</button>}
+                <small>{!questions.length ? 'The built-in exam needs a topic in each of these four weeks. Restore or add the missing weekly topics to enable it.' : access.ready ? 'Ready to take. Your score and missed questions will be saved for revision.' : `To unlock: ${access.incompleteTopics.length} topic statuses and ${access.missingSessions.length} completed study sessions still needed.`}</small>
                 <ProviderLink url={papersUrl}>Find DBE past papers</ProviderLink>
                 <small>
                   {subject === 'Physics' || subject === 'Chemistry'
@@ -307,6 +309,10 @@ export function Certificates({ data, topics, currentWeek, subjects=refresherSubj
                 </button>
               </article>
             </div>
+            <div className="milestone-topic-list">
+              <strong>Topics in this four-week assessment</strong>
+              <ul>{phaseTopics.map(topic => <li key={topic.id}>Week {topic.week} · {topic.title} · {topic.status === 'Completed' ? 'Topic complete' : 'Topic incomplete'} · {access.missingSessions.some(missing => missing.id === topic.id) ? 'Session needed' : 'Session complete'}</li>)}</ul>
+            </div>
             <p className="detail-line">
               Programme weeks suggest when to explore each course. Work through its complete syllabus before
               attempting its final exam.
@@ -333,19 +339,18 @@ export function Certificates({ data, topics, currentWeek, subjects=refresherSubj
           <section className="panel">
             <header className="panel-header">
               <div>
-                <h2>Suggested certificate routes</h2>
+                <h2>Certificate routes for this milestone</h2>
                 <p>
                   These are full external courses, separate from StudySpace’s four-week checks. Confirm current free access, award cost, pass mark and resit rules on the provider’s site.
                 </p>
               </div>
             </header>
             <div className="course-grid">
-              {subjectCourses.filter((course) => course.week <= endWeek).map(courseCard)}
+              {phaseCourses.map(courseCard)}
             </div>
-            {!subjectCourses.some((course) => course.week <= endWeek) && (
+            {!phaseCourses.length && (
               <p className="detail-line">
-                Keep practising towards this subject’s first suggested certificate route in week{' '}
-                {subjectCourses[0].week}.
+                No suggested certificate course starts at this milestone. The StudySpace assessment and past-paper practice are still available. A certificate requires a separate provider course.
               </p>
             )}
             {subjectCourses.some((course) => course.week > endWeek) && (
@@ -364,7 +369,7 @@ export function Certificates({ data, topics, currentWeek, subjects=refresherSubj
               Saylor certificate guidance <ArrowUpRight size={14} />
             </a>
           </section>
-          {taking && <MilestoneAssessment key={subject + endWeek} subject={subject} endWeek={endWeek} questions={questions} topics={topics} onClose={() => setTaking(false)} onSave={onSaveMilestone}/>}
+          {taking && access.ready && <MilestoneAssessment key={subject + endWeek} account={account} subject={subject} endWeek={endWeek} questions={questions} topics={topics} onClose={() => setTaking(false)} onSave={onSaveMilestone}/>}
         </>
       ) : (
         <section className="panel portfolio-panel">

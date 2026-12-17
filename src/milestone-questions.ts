@@ -1,4 +1,5 @@
 import type { Row } from './data'
+import { milestonePhaseTopics } from './milestone-access.ts'
 
 const subjects = ['Mathematics', 'Physics', 'Chemistry', 'Biology'] as const
 
@@ -125,9 +126,7 @@ const bank: Record<(typeof subjects)[number], Item[]> = {
 export function milestoneQuestions(subject: string, endWeek: number, topics: Row[]): MilestoneQuestion[] {
   if (!subjects.some(item => item === subject) || endWeek < 4 || endWeek > 24 || endWeek % 4 !== 0) return []
   const items = bank[subject as (typeof subjects)[number]]
-  return topics
-    .filter(topic => topic.subject === subject && Number(topic.week) > endWeek - 4 && Number(topic.week) <= endWeek)
-    .sort((a, b) => Number(a.week) - Number(b.week))
+  return milestonePhaseTopics(subject, endWeek, topics)
     .map(topic => {
       const week = Number(topic.week)
       const [prompt, options, correct, explanation] = items[week - 1]

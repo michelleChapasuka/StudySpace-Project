@@ -34,7 +34,7 @@ Reminders appear inside StudySpace. Active timers stay on the device that starte
 
 ## Milestone assessments and certificates
 
-In the refresher programme, open **Certificates → Milestone pathways** and choose a subject and a week 4, 8, 12, 16, 20 or 24 milestone. **Take four-week check** opens a short StudySpace assessment with one question from each of that subject’s four weekly topics. Results, time and missed questions are saved in Assessment history for revision. The built-in check is a self-assessment and does not issue a certificate.
+In the refresher programme, open **Certificates → Milestone pathways** and choose a subject and a week 4, 8, 12, 16, 20 or 24 milestone. Each selection shows that block’s four topics and its own exam. The week-four exam has 50 questions per subject; later four-week exams have 20. The exam unlocks once all four topics for that subject are marked **Completed** and each has a completed study session. Answers are saved in this browser while the exam is open. Multiple-choice questions are scored automatically; written theory questions carry two or three marks and are self-marked against model answers and marking points. Results, time and missed questions are saved in Assessment history for revision. The built-in exam does not issue a certificate.
 
 The same milestone offers DBE Mathematics, Physical Sciences or Life Sciences past papers. Choose questions that match the material already covered, then use **Record past-paper result** to save your score. A full senior-school paper may cover material from later weeks. Certificate suggestions are separate full provider courses; their award, fees and current availability must be confirmed with the provider before enrolling. Spanish lessons have no milestone assessments.
 

@@ -1,39 +1,68 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
 import { day, type Row } from './data'
-import { type MilestoneQuestion } from './milestone-questions'
+import type { ExamQuestion } from './milestone-exams'
 
-export function MilestoneAssessment({ subject, endWeek, questions, topics, onClose, onSave }: {
+export function MilestoneAssessment({ account, subject, endWeek, questions, topics, onClose, onSave }: {
+  account: string
   subject: string
   endWeek: number
-  questions: MilestoneQuestion[]
+  questions: ExamQuestion[]
   topics: Row[]
   onClose: () => void
   onSave: (assessment: Row, errors: Row[]) => boolean
 }) {
-  const [answers, setAnswers] = useState<Record<string, number>>({})
+  const draftKey = `studyspace.milestone-draft.${account}.${subject}.${endWeek}`
+  const [answers, setAnswers] = useState<Record<string, string | number>>(() => {
+    try { return JSON.parse(localStorage.getItem(draftKey) || '{}') }
+    catch { return {} }
+  })
+  const [selfMarks, setSelfMarks] = useState<Record<string, number>>({})
   const [started] = useState(Date.now)
   const [now, setNow] = useState(Date.now)
-  const [submitted, setSubmitted] = useState(false)
+  const [finished, setFinished] = useState<number | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
+  const [page, setPage] = useState(0)
+  const pageSize = 10
+  const pageCount = Math.ceil(questions.length / pageSize)
+  const visibleQuestions = questions.slice(page * pageSize, (page + 1) * pageSize)
   useEffect(() => {
-    if (submitted) return
+    if (finished) return
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [submitted])
-  const correct = questions.filter(question => answers[question.id] === question.correct).length
-  const elapsed = Math.max(0, Math.floor((now - started) / 1000))
+  }, [finished])
+  useEffect(() => { if (!saved) localStorage.setItem(draftKey, JSON.stringify(answers)) }, [answers, draftKey, saved])
+  const theory = questions.filter(question => question.kind === 'theory')
+  const max = questions.reduce((sum, question) => sum + question.marks, 0)
+  const choiceScore = questions.filter(question => question.kind === 'choice' && answers[question.id] === question.correct).length
+  const total = choiceScore + theory.reduce((sum, question) => sum + (selfMarks[question.id] || 0), 0)
+  const elapsed = Math.max(0, Math.floor(((finished || now) - started) / 1000))
   const topicTitle = (id: string) => topics.find(topic => topic.id === id)?.title || id
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (questions.length !== 4 || questions.some(question => answers[question.id] === undefined)) {
-      setError('Answer all four questions before scoring the assessment.')
+    if (!reviewing) {
+      const firstMissing = questions.findIndex(question => answers[question.id] === undefined || (question.kind === 'theory' && !String(answers[question.id]).trim()))
+      if (firstMissing >= 0) {
+        setPage(Math.floor(firstMissing / pageSize))
+        setError('Answer every question before reviewing your work.')
+        return
+      }
+      setFinished(Date.now())
+      setReviewing(true)
+      setPage(0)
+      setError('')
+      return
+    }
+    const firstUnmarked = questions.findIndex(question => question.kind === 'theory' && selfMarks[question.id] === undefined)
+    if (firstUnmarked >= 0) {
+      setPage(Math.floor(firstUnmarked / pageSize))
+      setError('Compare every theory answer with its marking points and assign a mark.')
       return
     }
     const id = crypto.randomUUID()
-    const finished = Date.now()
-    const mistakes = questions.filter(question => answers[question.id] !== question.correct)
     const assessment: Row = {
       id,
       title: `${subject} · Week ${endWeek} milestone`,
@@ -41,43 +70,56 @@ export function MilestoneAssessment({ subject, endWeek, questions, topics, onClo
       scope: 'Phase',
       week: String(endWeek),
       date: day(),
-      max: String(questions.length),
-      mark: String(correct),
-      minutes: String(Math.max(1, Math.ceil((finished - started) / 60000))),
-      provider: 'StudySpace · built-in milestone check',
-      topicsAssessed: questions.map(question => topicTitle(question.topic)).join('; '),
+      max: String(max),
+      mark: String(total),
+      minutes: String(Math.max(1, Math.ceil(((finished || Date.now()) - started) / 60000))),
+      provider: 'StudySpace · built-in milestone exam',
+      topicsAssessed: [...new Set(questions.map(question => topicTitle(question.topic)))].join('; '),
       questionSet: JSON.stringify(questions),
       answers: JSON.stringify(answers),
-      recordedAt: new Date(finished).toISOString(),
-      notes: 'Four short questions, one from each week in this milestone. This is a StudySpace self-check, not a provider exam or certificate.'
+      selfMarks: JSON.stringify(selfMarks),
+      markingMethod: 'Multiple choice automatically scored; theory self-marked against rubrics',
+      recordedAt: new Date().toISOString(),
+      notes: `${questions.length} questions from the selected four-week block. This is a StudySpace self-check, not a provider exam or certificate.`
     }
-    const errors: Row[] = mistakes.map(question => ({
+    const errors: Row[] = questions.flatMap(question => {
+      const earned = question.kind === 'choice' ? Number(answers[question.id] === question.correct) : selfMarks[question.id]
+      if (earned === question.marks) return []
+      return [{
       id: crypto.randomUUID(),
       assessmentId: id,
       topic: question.topic,
       title: question.prompt,
-      incorrect: question.options[answers[question.id]],
-      correct: question.options[question.correct],
-      explanation: question.explanation,
+      incorrect: question.kind === 'choice' ? question.options[Number(answers[question.id])] : String(answers[question.id]),
+      correct: question.kind === 'choice' ? question.options[question.correct] : question.modelAnswer,
+      explanation: question.kind === 'choice' ? question.explanation : question.rubric.join('; '),
       gap: topicTitle(question.topic),
       date: day()
-    }))
-    if (onSave(assessment, errors)) { setNow(finished); setSubmitted(true); setError('') }
+    }]
+    })
+    if (onSave(assessment, errors)) { localStorage.removeItem(draftKey); setSaved(true); setError('') }
     else setError('Could not save your result. Try again.')
   }
 
   return <div className="overlay"><section className="modal milestone-modal" role="dialog" aria-modal="true" aria-labelledby="milestone-heading">
-    <header><h2 id="milestone-heading">{subject} · Week {endWeek} check</h2><button className="icon" aria-label="Close assessment" onClick={onClose}><X size={20}/></button></header>
+    <header><h2 id="milestone-heading">{subject} · Week {endWeek} exam</h2><button className="icon" aria-label="Close assessment" onClick={onClose}><X size={20}/></button></header>
     <form onSubmit={submit}>
-      <p className="detail-line">{submitted ? `${correct} of ${questions.length} correct. Your result and mistakes were saved.` : 'Answer one question from each of the previous four weeks. Use this to find gaps before a longer past-paper session.'}</p>
-      <p className="detail-line">Elapsed time: {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}</p>
-      {questions.map(question => <fieldset className="question" key={question.id} disabled={submitted}>
-        <legend>{topicTitle(question.topic)} · {question.prompt}</legend>
-        {question.options.map((option, index) => <label key={option}><input required type="radio" name={question.id} checked={answers[question.id] === index} onChange={() => setAnswers(current => ({ ...current, [question.id]: index }))}/>{option}</label>)}
-        {submitted && <p>{answers[question.id] === question.correct ? 'Correct. ' : `Correct answer: ${question.options[question.correct]}. `}{question.explanation}</p>}
+      <p className="detail-line">{saved ? `${total} of ${max} marks saved. Mistakes are in Assessment history.` : reviewing ? 'Compare each written answer with the model answer and marking points. Assign yourself a mark for every theory question.' : `${questions.length} questions from this four-week block. Answers are saved on this device while you work; feedback appears after submission.`}</p>
+      <p className="detail-line">Questions {page * pageSize + 1}–{Math.min((page + 1) * pageSize, questions.length)} of {questions.length} · {questions.filter(question => answers[question.id] !== undefined && String(answers[question.id]).trim()).length} answered · {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')} elapsed</p>
+      {visibleQuestions.map((question, index) => <fieldset className="question" key={question.id}>
+        <legend>Question {page * pageSize + index + 1} · {topicTitle(question.topic)} · {question.marks} {question.marks === 1 ? 'mark' : 'marks'}</legend>
+        <p>{question.prompt}</p>
+        {question.kind === 'choice' ? question.options.map((option, choice) => <label key={option}><input disabled={reviewing} type="radio" name={question.id} checked={answers[question.id] === choice} onChange={() => setAnswers(current => ({ ...current, [question.id]: choice }))}/>{option}</label>) :
+          <label>Your written answer<textarea disabled={reviewing} rows={5} value={String(answers[question.id] || '')} onChange={event => setAnswers(current => ({ ...current, [question.id]: event.target.value }))} placeholder="Explain your thinking and show your working where relevant"/></label>}
+        {reviewing && (question.kind === 'choice' ? <p>{answers[question.id] === question.correct ? 'Correct. ' : `Correct answer: ${question.options[question.correct]}. `}{question.explanation}</p> :
+          <div className="milestone-rubric"><strong>Model answer</strong><p>{question.modelAnswer}</p><strong>Marking points</strong><ul>{question.rubric.map(point => <li key={point}>{point}</li>)}</ul><label>Mark for this answer<select disabled={saved} value={selfMarks[question.id] ?? ''} onChange={event => setSelfMarks(current => ({ ...current, [question.id]: Number(event.target.value) }))}><option value="">Choose a mark</option>{Array.from({ length: question.marks + 1 }, (_, mark) => <option key={mark} value={mark}>{mark} / {question.marks}</option>)}</select></label></div>)}
       </fieldset>)}
       {error && <p className="error" role="alert">{error}</p>}
-      <footer>{submitted ? <button type="button" className="button primary" onClick={onClose}>Done</button> : <button className="button primary">Score and save</button>}</footer>
+      <footer className="milestone-page-actions">
+        {page > 0 && <button type="button" className="button secondary" onClick={() => setPage(page - 1)}>Previous questions</button>}
+        {page < pageCount - 1 && <button type="button" className="button secondary" onClick={() => setPage(page + 1)}>Next questions</button>}
+        {saved ? <button type="button" className="button primary" onClick={onClose}>Done</button> : page === pageCount - 1 && <button className="button primary">{reviewing ? 'Save scored assessment' : 'Review answers'}</button>}
+      </footer>
     </form>
   </section></div>
 }
