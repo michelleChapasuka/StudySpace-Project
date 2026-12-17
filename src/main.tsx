@@ -23,6 +23,7 @@ import {blockUnlocked, checkpointQuestions} from './school-checkpoints'
 import {SchoolCheckpoint} from './SchoolCheckpoint'
 import {TopicResources} from './TopicResources'
 import {SpanishLessons} from './SpanishLessons'
+import {resetNonDiagnosticAssessments} from './assessment-reset'
 import './style.css'
 
 const navigation = [
@@ -106,6 +107,18 @@ type SaveRecords=(changes:{kind:Kind;id:string;row:Row|null}[])=>boolean
 function LearningWorkspace({account,email}:{account:string;email?:string}){
  const records=useRecords(account)
  const [choosing,setChoosing]=useState(false)
+ useEffect(()=>{
+  if(account!=='local'&&records.message!=='Synced to your account')return
+  const changes=resetNonDiagnosticAssessments(records.data)
+  if(changes.length)records.save(changes)
+ },[account,records.data,records.message])
+ useEffect(()=>{
+  const prefix=`studyspace.milestone-draft.${account}.`
+  for(let index=localStorage.length-1;index>=0;index--){
+   const key=localStorage.key(index)
+   if(key?.startsWith(prefix))localStorage.removeItem(key)
+  }
+ },[account])
  const profiles=records.data.settings.filter(isSchoolProfile)
  const selected=records.data.settings.find(row=>row.id==='learning-context')?.active||''
  const profile=profiles.find(row=>row.id===selected)||null

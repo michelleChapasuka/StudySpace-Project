@@ -12,7 +12,7 @@ export function MilestoneAssessment({ account, subject, endWeek, questions, topi
   onClose: () => void
   onSave: (assessment: Row, errors: Row[]) => boolean
 }) {
-  const draftKey = `studyspace.milestone-draft.${account}.${subject}.${endWeek}`
+  const draftKey = `studyspace.milestone-draft.v2.${account}.${subject}.${endWeek}`
   const [answers, setAnswers] = useState<Record<string, string | number>>(() => {
     try { return JSON.parse(localStorage.getItem(draftKey) || '{}') }
     catch { return {} }
