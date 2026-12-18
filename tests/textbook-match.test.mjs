@@ -61,7 +61,8 @@ test('multiple books are compared by section content rather than the book title'
   assert.deepEqual(result.now.map(item => item.book.id).sort(), ['college', 'school'])
   assert.ok(result.now.every(item => item.level === 'Introductory'))
   assert.equal(result.later.some(item => item.book.id === 'college'), true)
-  assert.equal(result.later.some(item => item.book.id === 'advanced'), true)
+  assert.equal(result.later.some(item => item.book.id === 'advanced'), false)
+  assert.equal(result.unmatched.some(item => item.id === 'advanced'), true)
   assert.equal(result.now.some(item => item.book.id === 'physics'), false)
   assert.equal(readingLevelLabel({ programme: 'refresher', levelLabel: '', week: 4, topics }), 'Foundations')
 })
@@ -87,4 +88,36 @@ test('sections without readable text are not given a confident level', () => {
   const result = recommendTextbookReadings([book], topic, { programme: 'school', levelLabel: 'Grade 8', week: 1, topics: [topic] })
   assert.equal(result.now.length, 0)
   assert.equal(result.check[0].level, 'Unclear')
+})
+
+test('unrelated biology chapters do not appear from shared foundation words', () => {
+  const current = topics.find(topic => topic.id === 'w1s3')
+  const examples = [
+    ['Fungi', '24.1 Characteristics of Fungi', 'Fungi are living organisms with biological characteristics. Their cells have organelles and different functions.'],
+    ['Macromolecules', '3.1 Synthesis of Biological Macromolecules', 'The characteristics of living organisms reflect biological organisation and cellular molecules.'],
+    ['Mendel', '12.2 Characteristics and Traits', 'Living organisms inherit biological characteristics. Genes and chromosomes explain these traits.'],
+    ['Protists', '23.2 Characteristics of Protists', 'Protists are living organisms with biological characteristics and diverse cells.']
+  ]
+  const books = examples.map(([id, title, text], index) => ({ id, title: id, subject: 'Biology', sections: [{ title, path: title, page: 98 + index, kind: 'section', text }] }))
+  const result = recommendTextbookReadings(books, current, { programme: 'refresher', levelLabel: '', week: 1, topics })
+  assert.deepEqual(result.now, [])
+  assert.deepEqual(result.check, [])
+  assert.deepEqual(result.later, [])
+  assert.equal(result.unmatched.length, 4)
+})
+
+test('foundation biology chapters in an advanced book remain useful', () => {
+  const current = topics.find(topic => topic.id === 'w1s3')
+  const section = (title, page, text) => ({ title, path: title, page, kind: 'section', text })
+  const book = { id: 'college-biology', title: 'Advanced College Biology', subject: 'Biology', sections: [
+    section('1.1 Characteristics of Life', 11, 'Living organisms share characteristics such as growth, reproduction and response to their environment.'),
+    section('1.2 Levels of Organization', 18, 'Biological organisation begins with cells, then tissues, organs and organ systems in an organism.'),
+    section('24.1 Characteristics of Fungi', 653, 'Fungi are living organisms with biological characteristics and specialized cells.')
+  ] }
+  const result = recommendTextbookReadings([book], current, { programme: 'refresher', levelLabel: '', week: 1, topics })
+  assert.deepEqual(result.now.map(item => item.match.section.page), [11, 18])
+  assert.match(result.now[0].reason, /characteristics of living organisms/)
+  assert.match(result.now[1].reason, /biological organisation/)
+  assert.deepEqual(result.check, [])
+  assert.deepEqual(result.later, [])
 })

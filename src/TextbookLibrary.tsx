@@ -6,11 +6,11 @@ import { openTextbook, removeTextbook, saveTextbook, type Textbook } from './tex
 
 function ReadingCard({ choice }: { choice: ReadingChoice<Textbook> }) {
   const { book, match, fit, level, reason } = choice
-  const { section, matched } = match
+  const { section } = match
   return <article className={'textbook-match fit-' + fit.toLowerCase()}>
-    <small>{book.title} · {level} section · {fit === 'Now' ? 'Read for this topic' : fit === 'Check' ? 'Check the level first' : 'Save for later'}</small>
-    <strong>{section.kind === 'page' ? `Relevant PDF page ${section.page}` : section.path}</strong>
-    <span>PDF page {section.page} · Matched: {matched.join(', ')}</span>
+    <small>{book.title}</small>
+    <strong>{section.kind === 'page' ? `PDF page ${section.page}` : section.title}</strong>
+    <span>PDF page {section.page} · {level}{fit === 'Later' ? ' · Save for later' : ''}</span>
     <p>{reason}</p>
     <button className="text-btn" type="button" onClick={() => openTextbook(book, section.page)}>Open at this page <ArrowUpRight size={13}/></button>
   </article>
@@ -28,16 +28,17 @@ export function TextbookSuggestions({ topic, books, topics, programme, levelLabe
   const context = { programme, levelLabel, week: Number(topic.week) || 1, topics }
   const readings = useMemo(() => recommendTextbookReadings(books, topic, context), [books, topic, topics, programme, levelLabel])
   const count = readings.now.length + readings.check.length + readings.later.length
-  if (!count) return <p className="detail-line">{subjectBooks.every(book => book.indexSource === 'unreadable') ? 'These PDFs have no readable text or chapter bookmarks. Try a searchable copy.' : `No close match for this ${readingLevelLabel(context)} topic in ${subjectBooks.length} saved ${subjectBooks.length === 1 ? 'book' : 'books'}. Check the contents or search inside a PDF.`}</p>
+  const searchHint = /characteristics of living organisms/i.test(topic.title) ? 'Try searching your PDFs for “characteristics of life” or “levels of organisation”.' : 'Try searching the PDF contents for the topic title or a key phrase.'
+  if (!count) return <p className="detail-line">{subjectBooks.every(book => book.indexSource === 'unreadable') ? 'These PDFs have no readable text or chapter bookmarks. Try a searchable copy.' : `No clear chapter match for this topic in ${subjectBooks.length} saved ${subjectBooks.length === 1 ? 'book' : 'books'}. ${searchHint}`}</p>
   const key = (choice: ReadingChoice<Textbook>) => choice.book.id + ':' + choice.match.section.page + ':' + choice.match.section.path
   const cards = (choices: ReadingChoice<Textbook>[]) => <div className="textbook-matches">{choices.map(choice => <ReadingCard key={key(choice)} choice={choice}/>)}</div>
   return <div className="textbook-reading-results">
-    <small>Compared {subjectBooks.length} {topic.subject} {subjectBooks.length === 1 ? 'book' : 'books'} · {readingLevelLabel(context)}</small>
+    <small>Searched {subjectBooks.length} {topic.subject} {subjectBooks.length === 1 ? 'book' : 'books'} · {readingLevelLabel(context)}</small>
+    {!readings.now.length && <p className="detail-line">No chapter is clearly ready for this topic. {searchHint}</p>}
     {readings.now.length > 0 && cards(readings.now.slice(0, 4))}
-    {readings.now.length > 4 && <details><summary>More matching sections ({readings.now.length - 4})</summary>{cards(readings.now.slice(4))}</details>}
-    {readings.check.length > 0 && (readings.now.length ? <details><summary>Check the level first ({readings.check.length})</summary>{cards(readings.check)}</details> : <>{cards(readings.check.slice(0, 4))}{readings.check.length > 4 && <details><summary>More sections to check ({readings.check.length - 4})</summary>{cards(readings.check.slice(4))}</details>}</>)}
-    {readings.later.length > 0 && <details><summary>Sections to save for later ({readings.later.length})</summary>{cards(readings.later)}</details>}
-    {readings.unmatched.length > 0 && <small>{readings.unmatched.length} {readings.unmatched.length === 1 ? 'book has' : 'books have'} no close match for this topic.</small>}
+    {readings.now.length > 4 && <details><summary>More suggested sections ({readings.now.length - 4})</summary>{cards(readings.now.slice(4))}</details>}
+    {readings.check.length > 0 && <details><summary>Possible matches to review ({readings.check.length})</summary>{cards(readings.check)}</details>}
+    {readings.later.length > 0 && <details><summary>Sections that also cover later material ({readings.later.length})</summary>{cards(readings.later)}</details>}
   </div>
 }
 
@@ -114,7 +115,7 @@ export function TextbookLibrary({ scope, subjects, topics, currentWeek, maxWeek,
       </details>
     })}</div>
     <div className="textbook-week-heading"><div><h3>Reading suggestions</h3><p>Each section is checked against the topics you have reached and the topics ahead. Check the actual pages before studying.</p></div><label>{periodLabel}<select value={week} onChange={event => setWeek(Number(event.target.value))}>{Array.from({ length: maxWeek }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select></label></div>
-    <p className="detail-line textbook-benchmark">Section benchmark: <strong>Introductory</strong> focuses on this topic; <strong>Developing</strong> mixes levels or has a broad match; <strong>Advanced</strong> points to later concepts; <strong>Unclear</strong> has too little readable text. These labels are relative to the selected week or grade.</p>
+    <p className="detail-line textbook-benchmark">Reading labels: <strong>Introductory</strong> has a clear topic match; <strong>Developing</strong> needs a page check; <strong>Advanced</strong> mixes in later material; <strong>Unclear</strong> has too little readable text. Only clear matches are shown first.</p>
     <div className="textbook-week-subjects">{subjects.map(name => {
       const subjectTopics = weekTopics.filter(topic => topic.subject === name)
       if (!subjectTopics.length) return null

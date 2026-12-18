@@ -8,7 +8,7 @@ export type TextbookSection = {
   text?: string
 }
 
-export type SectionMatch = { section: TextbookSection; matched: string[]; confidence: 'Strong' | 'Possible'; score: number }
+export type SectionMatch = { section: TextbookSection; matched: string[]; confidence: 'Strong' | 'Possible'; evidence: 'heading' | 'text'; score: number }
 export type ReadingContext = { programme: 'refresher' | 'school'; levelLabel: string; week: number; topics: Row[] }
 export type MatchableBook = { id: string; title: string; subject: string; sections: TextbookSection[] }
 export type ReadingFit = 'Now' | 'Check' | 'Later'
@@ -20,7 +20,7 @@ const ignored = new Set([
   'chapter', 'section', 'part', 'unit', 'page', 'introduction', 'overview', 'review', 'summary',
   'practice', 'application', 'applications', 'problem', 'problems', 'assessment', 'preparation',
   'final', 'basic', 'basics', 'advanced', 'high', 'school', 'science', 'scientific', 'concept', 'concepts',
-  'mathematics', 'mathematic', 'maths', 'physics', 'physic', 'chemistry', 'biology'
+  'mathematics', 'mathematic', 'maths', 'physics', 'physic', 'chemistry', 'biology', 'biological'
 ])
 const aliases: Record<string, string> = {
   indices: 'exponent', index: 'exponent', powers: 'exponent', exponent: 'exponent',
@@ -39,6 +39,9 @@ const aliases: Record<string, string> = {
   atoms: 'atom', atomic: 'atom',
   molecules: 'molecule', molecular: 'molecule',
   organisms: 'organism', organelles: 'organelle', cells: 'cell',
+  life: 'living', organization: 'organisation', organizational: 'organisation',
+  macromolecules: 'molecule', macromolecule: 'molecule',
+  heredity: 'genetic', traits: 'genetic', trait: 'genetic',
   genes: 'gene', genetics: 'genetic',
   reactions: 'reaction',
   moles: 'mole', molar: 'mole'
@@ -53,24 +56,51 @@ export function textbookTerms(value: string): string[] {
   return [...new Set(words(value))]
 }
 
+function topicConcepts(title: string): string[][] {
+  return title.split(/\s*,\s*|\s+\b(?:and|versus|or)\b\s+|\//i).map(textbookTerms).filter(terms => terms.length > 0)
+}
+
+function supportsConcept(available: Set<string>, concept: string[]): boolean {
+  return concept.filter(term => available.has(term)).length >= Math.min(2, concept.length)
+}
+
+function compactTextMatch(text: string, concepts: string[][], wanted: string[]): string[] {
+  const tokens = words(text)
+  const wantedSet = new Set(wanted)
+  const positions = tokens.flatMap((term, index) => wantedSet.has(term) ? [{term, index}] : [])
+  const minimum = wanted.length <= 2 ? wanted.length : 3
+  for (let start = 0; start < positions.length; start++) {
+    const terms = new Set<string>()
+    let occurrences = 0
+    for (let end = start; end < positions.length && positions[end].index - positions[start].index <= 35; end++) {
+      terms.add(positions[end].term)
+      occurrences++
+    }
+    if (terms.size < minimum) continue
+    if (wanted.length === 1 && occurrences < 2) continue
+    if (wanted.length > 2 && concepts.filter(concept => supportsConcept(terms, concept)).length < 2) continue
+    return wanted.filter(term => terms.has(term))
+  }
+  return []
+}
+
 export function recommendTextbookSections(sections: TextbookSection[], topic: Row, limit = 3): SectionMatch[] {
-  const wanted = textbookTerms(topic.title)
+  const concepts = topicConcepts(topic.title)
+  const wanted = [...new Set(concepts.flat())]
   if (!wanted.length) return []
 
   const matches = sections.flatMap(section => {
     if (/^(?:table of )?contents$|^index$|^preface$|^glossary$|^answer key$/i.test(section.title)) return []
     const titleTerms = new Set(textbookTerms(section.title))
-    const pathTerms = new Set(textbookTerms(section.path))
-    const textTerms = new Set(textbookTerms(section.text || ''))
-    const inTitle = wanted.filter(word => titleTerms.has(word))
-    const inPath = wanted.filter(word => !titleTerms.has(word) && pathTerms.has(word))
-    const inText = wanted.filter(word => !titleTerms.has(word) && !pathTerms.has(word) && textTerms.has(word))
-    const matched = [...inTitle, ...inPath, ...inText]
-    if (!matched.length || (section.kind === 'page' && wanted.length > 1 && matched.length < 2)) return []
-    const pageWords = section.kind === 'page' ? words(section.text || '') : []
-    const frequency = section.kind === 'page' ? matched.reduce((sum, word) => sum + Math.min(4, pageWords.filter(item => item === word).length), 0) : 0
-    const score = inTitle.length * 12 + inPath.length * 4 + inText.length * (section.kind === 'page' ? 3 : 2) + matched.length / wanted.length * 4 + frequency
-    return [{ section, matched, score, confidence: matched.length >= 2 || wanted.length === 1 ? 'Strong' as const : 'Possible' as const }]
+    const headingConcepts = concepts.filter(concept => supportsConcept(titleTerms, concept))
+    const headingTerms = wanted.filter(term => titleTerms.has(term))
+    // A shared word such as "characteristics" is not enough when its full concept is absent.
+    if (!headingConcepts.length && headingTerms.length) return []
+    const textTerms = headingConcepts.length ? [] : compactTextMatch(section.text || '', concepts, wanted)
+    if (!headingConcepts.length && !textTerms.length) return []
+    const matched = headingConcepts.length ? headingTerms : textTerms
+    const score = headingConcepts.length * 20 + headingTerms.length * 8 + textTerms.length * 2
+    return [{ section, matched, score, confidence: headingConcepts.length ? 'Strong' as const : 'Possible' as const, evidence: headingConcepts.length ? 'heading' as const : 'text' as const }]
   })
 
   const chosen: SectionMatch[] = []
@@ -101,24 +131,15 @@ function readingStage(context: ReadingContext): number {
   return number <= 9 ? 1 : number === 10 ? 2 : number <= 12 ? 3 : 4
 }
 
-function futureSignals(section: TextbookSection, topic: Row, context: ReadingContext): {heading: Row | null; text: Row | null} {
+function laterHeadingTopic(section: TextbookSection, topic: Row, context: ReadingContext): Row | null {
   const introduced = new Set(context.topics.filter(item => item.subject === topic.subject && Number(item.week) <= context.week).flatMap(item => textbookTerms(item.title)))
   const heading = new Set(textbookTerms(section.title))
-  const body = new Set(textbookTerms(section.text || ''))
-  const normalizedBody = (section.text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')
-  const candidates = context.topics.filter(item => item.subject === topic.subject && Number(item.week) > context.week).map(item => {
-    const novel = textbookTerms(item.title).filter(word => !introduced.has(word))
-    const headingHits = novel.filter(word => heading.has(word)).length
-    const bodyHits = novel.filter(word => body.has(word)).length
-    const phrase = item.title.toLowerCase().replace(/^introduction to\s+/, '').replace(/[^a-z0-9]+/g, ' ').trim()
-    return {topic: item, headingHits, textHits: bodyHits >= 2 || (phrase.split(' ').length >= 2 && normalizedBody.includes(phrase)) ? bodyHits + 1 : 0}
-  }).sort((a, b) => b.headingHits - a.headingHits || b.textHits - a.textHits || Number(a.topic.week) - Number(b.topic.week))
-  return {heading: candidates.find(item => item.headingHits > 0)?.topic || null, text: candidates.find(item => item.textHits > 0)?.topic || null}
+  return context.topics.filter(item => item.subject === topic.subject && Number(item.week) > context.week)
+    .find(item => topicConcepts(item.title).some(concept => concept.some(term => !introduced.has(term)) && supportsConcept(heading, concept))) || null
 }
 
-function advancedSignals(section: TextbookSection, topic: Row, stage: number): {heading: string | null; text: string | null} {
+function advancedHeading(section: TextbookSection, topic: Row, stage: number): string | null {
   const heading = section.title.toLowerCase()
-  const body = (section.text || '').toLowerCase()
   const current = topic.title.toLowerCase()
   const cues: [RegExp, number, string][] = [
     [/\b(graduate|postgraduate|multivariable|tensor|eigenvalue|lagrangian|hamiltonian|quantum field|proteomics|transcriptomics)\b/i, 6, 'specialist university concepts'],
@@ -126,33 +147,27 @@ function advancedSignals(section: TextbookSection, topic: Row, stage: number): {
     [/\badvanced\b/i, 5, 'advanced material']
   ]
   const relevant = cues.filter(([pattern, minimum]) => stage < minimum && !pattern.test(current))
-  return {
-    heading: relevant.find(([pattern]) => pattern.test(heading))?.[2] || null,
-    text: relevant.find(([pattern]) => pattern.test(body))?.[2] || null
-  }
+  return relevant.find(([pattern]) => pattern.test(heading))?.[2] || null
 }
 
 function benchmarkSection(match: SectionMatch, topic: Row, context: ReadingContext): {fit: ReadingFit; level: SectionLevel; reason: string} {
   const section = match.section
   const wanted = textbookTerms(topic.title)
-  const titleWords = new Set(textbookTerms(section.title))
   const textWords = new Set(textbookTerms(section.text || ''))
-  const direct = wanted.filter(word => titleWords.has(word)).length
   const bodyMatches = wanted.filter(word => textWords.has(word)).length
-  const future = futureSignals(section, topic, context)
-  const advanced = advancedSignals(section, topic, readingStage(context))
+  const future = laterHeadingTopic(section, topic, context)
+  const advanced = advancedHeading(section, topic, readingStage(context))
   const period = context.programme === 'school' ? 'block' : 'week'
+  const heading = new Set(textbookTerms(section.title))
+  const focus = topic.title.split(/\s*,\s*|\s+\b(?:and|versus|or)\b\s+|\//i)
+    .find(part => supportsConcept(heading, textbookTerms(part)))?.trim().toLowerCase() || 'this topic'
 
-  if (advanced.heading) return {fit: 'Later', level: 'Advanced', reason: `The section heading signals ${advanced.heading} beyond this stage.`}
-  if (future.heading && direct < 2) return {fit: 'Later', level: 'Advanced', reason: `The section heading focuses on ${future.heading.title}, scheduled for ${period} ${future.heading.week}.`}
-  if (future.heading) return {fit: 'Check', level: 'Developing', reason: `The heading mixes this topic with ${future.heading.title} from ${period} ${future.heading.week}. Read only the current part.`}
-  if (advanced.text) return {fit: 'Check', level: 'Developing', reason: `The extracted pages mention ${advanced.text}. Check where the introductory material ends.`}
-  if (future.text) return {fit: 'Check', level: 'Developing', reason: `The extracted pages also mention ${future.text.title} from ${period} ${future.text.week}. Check the section before reading.`}
-  if ((section.text || '').trim().length < 40) return {fit: 'Check', level: 'Unclear', reason: 'This section has too little readable text to judge its level. Inspect the PDF before studying.'}
-  if (direct >= 2 || (wanted.length === 1 && direct >= 1) || (direct >= 1 && bodyMatches >= 2)) {
-    return {fit: 'Now', level: 'Introductory', reason: 'The heading and extracted pages focus on this topic without later-topic signals.'}
-  }
-  return {fit: 'Check', level: 'Developing', reason: 'The match is broad or comes mainly from page text. Check the examples against this week’s topic.'}
+  if (advanced) return {fit: 'Later', level: 'Advanced', reason: `This heading mixes the topic with ${advanced}. Save it for later.`}
+  if (future) return {fit: 'Later', level: 'Advanced', reason: `This heading also covers ${future.title} from ${period} ${future.week}.`}
+  if ((section.text || '').trim().length < 40) return {fit: 'Check', level: 'Unclear', reason: 'The heading fits, but there is too little readable text to check the pages.'}
+  if (match.evidence === 'text') return {fit: 'Check', level: 'Developing', reason: 'Several topic ideas appear together on the opening pages, but the heading is broader. Check this page first.'}
+  if (!bodyMatches) return {fit: 'Check', level: 'Developing', reason: 'The heading fits, but the opening pages do not clearly support the topic. Check this page first.'}
+  return {fit: 'Now', level: 'Introductory', reason: `The heading and opening pages cover ${focus}.`}
 }
 
 export function recommendTextbookReadings<T extends MatchableBook>(books: T[], topic: Row, context: ReadingContext): {
@@ -166,7 +181,10 @@ export function recommendTextbookReadings<T extends MatchableBook>(books: T[], t
   const later: ReadingChoice<T>[] = []
   const unmatched: T[] = []
   for (const book of books.filter(item => item.subject === topic.subject)) {
-    const choices = recommendTextbookSections(book.sections, topic, 30).map(match => {
+    const choices = recommendTextbookSections(book.sections, topic, 30).filter(match => {
+      // A section solely about a later topic should not appear as a reading suggestion now.
+      return match.evidence === 'heading' || (!laterHeadingTopic(match.section, topic, context) && !advancedHeading(match.section, topic, readingStage(context)))
+    }).map(match => {
       return { book, match, ...benchmarkSection(match, topic, context), score: match.score }
     })
     if (!choices.length) { unmatched.push(book); continue }
