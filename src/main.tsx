@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent,type ReactNode} from 'react'
+import {useEffect,useMemo,useState,type FormEvent,type ReactNode} from 'react'
 import {createRoot} from 'react-dom/client'
 import {
  Activity, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen, CalendarDays, ChartNoAxesColumnIncreasing,
@@ -34,6 +34,7 @@ const navigation = [
 ] as const
 type Page = typeof navigation[number][0]
 const subjectIcons = [Calculator,Atom,FlaskConical,Leaf]
+const noTopics:Row[]=[]
 const slug = (name:string)=>name.toLowerCase().replaceAll(' ','-')
 const getPage = ():Page => navigation.find(([name])=>slug(name)===location.hash.slice(1))?.[0] || 'Overview'
 const descriptions: Record<Page,string> = {
@@ -153,7 +154,7 @@ function LearningWorkspace({account,email}:{account:string;email?:string}){
 }
 function App({account,email,profile,data,allData,save,restore,message,onChoose}:{account:string;email?:string;profile:SchoolProfile|null;data:Data;allData:Data;save:SaveRecords;restore:SaveRecords;message:string;onChoose:()=>void}){
  const subjects=profile?profileSubjects(profile):[...refresherSubjects]
- const topics=profile?[]:refresherTopics
+ const topics=profile?noTopics:refresherTopics
  const phases=profile?schoolBlocks(profile):refresherPhases
  const [page,setPage]=useState<Page>(getPage)
  const [collapsed,setCollapsed]=useState(false)
@@ -185,8 +186,10 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
  const today=day(new Date(now)), startWeek=monday(today), endWeek=shift(startWeek,6)
  const settings:Record<string,string>={...defaults.settings,...(profile?{weeklyMin:profile.weeklyMin,weeklyMax:profile.weeklyMax}:{}),...data.settings.find(r=>r.id==='preferences'||r.key==='preferences')}
  const weeklyMin=Number(settings.weeklyMin),weeklyMax=Number(settings.weeklyMax)
- const modified=new Map(data.topics.map(r=>[r.id,r]))
- const allTopics=[...topics.map(r=>modified.get(r.id)||r),...data.topics.filter(r=>!topics.some(t=>t.id===r.id))].filter(r=>r.hidden!=='true').sort((a,b)=>Number(a.week)-Number(b.week)||Number(a.order)-Number(b.order))
+ const allTopics=useMemo(()=>{
+  const modified=new Map(data.topics.map(r=>[r.id,r]))
+  return [...topics.map(r=>modified.get(r.id)||r),...data.topics.filter(r=>!topics.some(t=>t.id===r.id))].filter(r=>r.hidden!=='true').sort((a,b)=>Number(a.week)-Number(b.week)||Number(a.order)-Number(b.order))
+ },[topics,data.topics])
  const textbookScope=account+':'+(profile?.id||'refresher')
  const textbookLibrary=useTextbooks(textbookScope)
  const topicUnlocked=(topic:Row)=>!profile||blockUnlocked(profile,data,allTopics,topic.subject,Number(topic.week))
@@ -463,7 +466,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
  function renderResources(){
   const resources=filters(data.resources)
   return <>{profile?<SchoolSources profile={profile}/>:<Panel title="Recommended platforms"><div className="resources-grid">{recommended.map(([name,description,url])=><a className="resource-link" key={name} href={url} target="_blank" rel="noreferrer"><LibraryBig size={20}/><strong>{name}</strong><small>{description}</small><ArrowUpRight size={16}/></a>)}</div></Panel>}
-   <TextbookLibrary scope={textbookScope} subjects={subjects} topics={allTopics} currentWeek={week} maxWeek={profile?Number(profile.blocks):24} periodLabel={profile?'Study block':'Week'} books={textbookLibrary.books} error={textbookLibrary.error} refresh={textbookLibrary.refresh} uploadOpen={textbookUploadOpen} suggestedSubject={textbookUploadSubject} onUploadOpen={showTextbookUpload} onUploadClose={()=>setTextbookUploadOpen(false)}/>
+   <TextbookLibrary scope={textbookScope} subjects={subjects} topics={allTopics} currentWeek={week} maxWeek={profile?Number(profile.blocks):24} periodLabel={profile?'Study block':'Week'} programme={profile?'school':'refresher'} levelLabel={profile?.level||''} books={textbookLibrary.books} error={textbookLibrary.error} refresh={textbookLibrary.refresh} uploadOpen={textbookUploadOpen} suggestedSubject={textbookUploadSubject} onUploadOpen={showTextbookUpload} onUploadClose={()=>setTextbookUploadOpen(false)}/>
    {filterBar()}<Panel title="Saved resources">{resources.length?<div className="records">{resources.map(r=><div className="record" key={r.id}><Subject name={r.subject}/><div><strong>{safeLink(r.url)?<a href={safeLink(r.url)} target="_blank" rel="noreferrer">{r.title} <ArrowUpRight size={13}/></a>:r.title}</strong><small>{r.subject} · {topicName(r.topic,allTopics)} · {r.type}</small>{r.providerTopic&&<p>{r.provider} · {r.providerTopic}</p>}{r.providerPath&&<p>{r.providerPath}</p>}{r.titleCheck==='Checked by me'&&<small>Provider title checked by you</small>}{r.notes&&<p>{r.notes}</p>}</div><Badge>{r.status}</Badge>{rowButtons('resources',r)}</div>)}</div>:<Empty icon={LibraryBig} title="No matching resources"/>}</Panel></>
  }
  async function restoreBackup(file:File){
@@ -606,7 +609,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
   {notice&&<div className="toast" role="status">{notice}<button className="icon" aria-label="Dismiss" onClick={()=>setNotice('')}><X size={16}/></button></div>}
   {diagnostic&&<Diagnostic subject={diagnostic} onClose={()=>setDiagnostic(null)} onSave={(row,errors)=>save([{kind:'assessments',id:row.id,row},...errors.map(item=>({kind:'errors' as const,id:item.id,row:item}))])}/>}
   {editor&&<RecordForm key={editor.kind+editor.row?.id} editor={editor} allTopics={studyTopics} assessments={data.assessments} subjects={subjects} schoolBlocks={profile?Number(profile.blocks):0} onClose={()=>setEditor(null)} onSave={saveEditor} onUploadTextbook={showTextbookUpload}/>}
-  {guideTopic&&<TopicResources topic={guideTopic} profile={profile} resources={data.resources} textbooks={textbookLibrary.books} onClose={()=>setGuideTopic(null)} onMessage={notify} onUploadTextbook={showTextbookUpload} onSave={preset=>{setGuideTopic(null);openEditor('resources',undefined,preset)}} onEdit={row=>{setGuideTopic(null);openEditor('resources',row)}}/>}
+  {guideTopic&&<TopicResources topic={guideTopic} profile={profile} resources={data.resources} textbooks={textbookLibrary.books} topics={allTopics} onClose={()=>setGuideTopic(null)} onMessage={notify} onUploadTextbook={showTextbookUpload} onSave={preset=>{setGuideTopic(null);openEditor('resources',undefined,preset)}} onEdit={row=>{setGuideTopic(null);openEditor('resources',row)}}/>}
   {checkpoint&&profile&&<SchoolCheckpoint key={checkpoint.subject+checkpoint.block} profile={profile} subject={checkpoint.subject} block={checkpoint.block} questions={checkpointQuestions(profile,data,allTopics,checkpoint.subject,checkpoint.block)} canAttempt={checkpoint.block===1||blockUnlocked(profile,data,allTopics,checkpoint.subject,checkpoint.block-1)} onClose={()=>setCheckpoint(null)} onSave={row=>update('assessments',row)} onQuestions={row=>update('settings',row)}/>}
   {confirm&&<div className="overlay"><section className="modal confirm" role="alertdialog" aria-label={confirm.label}><h2>{confirm.label}</h2><div className="button-row"><button autoFocus className="button secondary" onClick={()=>setConfirm(null)}>Cancel</button><button className="button primary" onClick={()=>{confirm.run();setConfirm(null)}}>Confirm</button></div></section></div>}
  </div>

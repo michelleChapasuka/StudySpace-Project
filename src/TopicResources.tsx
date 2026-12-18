@@ -10,6 +10,7 @@ export function TopicResources({
   profile,
   resources,
   textbooks,
+  topics,
   onClose,
   onSave,
   onEdit,
@@ -20,6 +21,7 @@ export function TopicResources({
   profile: SchoolProfile | null
   resources: Row[]
   textbooks: Textbook[]
+  topics: Row[]
   onClose: () => void
   onSave: (preset: Record<string, string>) => void
   onEdit: (row: Row) => void
@@ -62,7 +64,7 @@ export function TopicResources({
         {topic.objectives && <p className="detail-line">{topic.objectives}</p>}
         <section className="guide-section">
           <h3>From your PDF textbooks</h3>
-          {textbooks.some(book => book.subject === topic.subject) ? <TextbookSuggestions topic={topic} books={textbooks}/> : <p className="detail-line">Upload a {topic.subject} textbook to find matching chapters for this topic.</p>}
+          {textbooks.some(book => book.subject === topic.subject) ? <TextbookSuggestions topic={topic} books={textbooks} topics={topics} programme={profile?'school':'refresher'} levelLabel={profile?.level||''}/> : <p className="detail-line">Upload a {topic.subject} textbook to find matching chapters for this topic.</p>}
           <button className="button secondary" onClick={()=>onUploadTextbook(topic.subject)}><Plus size={15}/>Upload textbook</button>
         </section>
         <section className="guide-section">

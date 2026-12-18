@@ -232,7 +232,7 @@ export async function runDesktop(folder) {
           const fingerprint = await dependencyFingerprint(folder)
           const marker = path.join(folder, 'node_modules', '.studyspace-dependencies')
           const saved = await exists(marker) ? await readFile(marker, 'utf8') : ''
-          if (saved !== fingerprint || !await exists(path.join(folder, 'node_modules', 'vite', 'bin', 'vite.js'))) {
+          if (saved !== fingerprint || !await exists(path.join(folder, 'node_modules', 'vite', 'bin', 'vite.js')) || !await exists(path.join(folder, 'node_modules', 'pdfjs-dist', 'build', 'pdf.mjs'))) {
             console.log('Installing app dependencies…')
             installing = npm(folder, ['ci', '--no-audit', '--no-fund'])
             const [code] = await once(installing, 'exit')

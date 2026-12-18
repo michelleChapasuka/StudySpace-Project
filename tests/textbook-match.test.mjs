@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { recommendTextbookSections, textbookTerms } from '../src/textbook-match.ts'
+import { readingLevelLabel, recommendTextbookReadings, recommendTextbookSections, textbookTerms } from '../src/textbook-match.ts'
+import { topics } from '../src/data.ts'
 
 test('chapter suggestions favor the book section whose title matches the curriculum topic', () => {
   const topic = { id: 'w4s0', title: 'Linear equations, inequalities and simultaneous equations', subject: 'Mathematics', week: '4' }
@@ -45,4 +46,45 @@ test('a bookmarked chapter can match words found on its opening page', () => {
   ], { id: 'w2s1', title: 'Distance, displacement, speed and velocity' })
   assert.equal(matches[0].section.page, 42)
   assert.deepEqual(matches[0].matched, ['distance', 'displacement', 'speed', 'velocity'])
+})
+
+test('multiple books are compared by section content rather than the book title', () => {
+  const current = topics.find(topic => topic.id === 'w4s0')
+  const section = (title, page) => ({ title, path: title, page, kind: 'section', text: `${title} is explained with worked examples, practice and step-by-step solutions for this chapter.` })
+  const books = [
+    { id: 'school', title: 'High School Algebra', subject: 'Mathematics', sections: [section('Linear Equations', 35)] },
+    { id: 'college', title: 'Advanced College Mathematics', subject: 'Mathematics', sections: [section('Linear Equations', 50), section('Advanced Linear Equations and Differential Equations', 140)] },
+    { id: 'advanced', title: 'Basic Mathematics', subject: 'Mathematics', sections: [section('Differential Equations', 210)] },
+    { id: 'physics', title: 'Physics', subject: 'Physics', sections: [section('Linear Equations', 1)] }
+  ]
+  const result = recommendTextbookReadings(books, current, { programme: 'refresher', levelLabel: '', week: 4, topics })
+  assert.deepEqual(result.now.map(item => item.book.id).sort(), ['college', 'school'])
+  assert.ok(result.now.every(item => item.level === 'Introductory'))
+  assert.equal(result.later.some(item => item.book.id === 'college'), true)
+  assert.equal(result.later.some(item => item.book.id === 'advanced'), true)
+  assert.equal(result.now.some(item => item.book.id === 'physics'), false)
+  assert.equal(readingLevelLabel({ programme: 'refresher', levelLabel: '', week: 4, topics }), 'Foundations')
+})
+
+test('a beginner section in an advanced book is usable while its calculus chapter waits', () => {
+  const current = { id: 'fraction', title: 'Fractions and decimals', subject: 'Mathematics', week: '1' }
+  const later = { id: 'calculus', title: 'Introduction to calculus', subject: 'Mathematics', week: '8' }
+  const section = (title, page) => ({ title, path: title, page, kind: 'section', text: `${title} is explained here with examples and definitions for students learning this topic.` })
+  const books = [
+    { id: 'advanced-book', title: 'Advanced College Calculus', subject: 'Mathematics', sections: [section('Fractions and Decimals', 12), section('Calculus with Fractions and Decimals', 120)] }
+  ]
+  const result = recommendTextbookReadings(books, current, { programme: 'school', levelLabel: 'Grade 8', week: 1, topics: [current, later] })
+  assert.equal(result.now[0].match.section.page, 12)
+  assert.equal(result.now[0].level, 'Introductory')
+  assert.equal(result.later[0].match.section.page, 120)
+  assert.equal(result.later[0].level, 'Advanced')
+  assert.equal(readingLevelLabel({ programme: 'school', levelLabel: 'Grade 8', week: 1, topics: [current] }), 'Grade 8')
+})
+
+test('sections without readable text are not given a confident level', () => {
+  const topic = { id: 'fraction', title: 'Fractions and decimals', subject: 'Mathematics', week: '1' }
+  const book = { id: 'scan', title: 'College Mathematics', subject: 'Mathematics', sections: [{ title: 'Fractions and Decimals', path: 'Fractions and Decimals', page: 8, kind: 'section' }] }
+  const result = recommendTextbookReadings([book], topic, { programme: 'school', levelLabel: 'Grade 8', week: 1, topics: [topic] })
+  assert.equal(result.now.length, 0)
+  assert.equal(result.check[0].level, 'Unclear')
 })

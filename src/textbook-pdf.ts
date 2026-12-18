@@ -29,7 +29,13 @@ async function bookmarkSections(document: PDFDocumentProxy, onProgress: (message
     }
   }
   await visit(outline || [], [])
-  const pages = [...new Set(sections.map(section => section.page))].sort((a, b) => a - b)
+  const starts = [...new Set(sections.map(section => section.page))].sort((a, b) => a - b)
+  const samples = new Map<number, number[]>()
+  for (const [index, start] of starts.entries()) {
+    const next = starts[index + 1] || document.numPages + 1
+    samples.set(start, Array.from({length: Math.min(2, next - start)}, (_, offset) => start + offset))
+  }
+  const pages = [...new Set([...samples.values()].flat())].sort((a, b) => a - b)
   const textByPage = new Map<number, string>()
   for (const [index, number] of pages.entries()) {
     if (index === 0 || index % 20 === 0) onProgress(`Reading chapter page ${index + 1} of ${pages.length}…`)
@@ -42,7 +48,7 @@ async function bookmarkSections(document: PDFDocumentProxy, onProgress: (message
       } finally { page.cleanup() }
     } catch { /* A chapter title still works when its page text cannot be extracted. */ }
   }
-  return sections.map(section => ({ ...section, text: textByPage.get(section.page) || '' }))
+  return sections.map(section => ({ ...section, text: (samples.get(section.page) || []).map(page => textByPage.get(page) || '').join('\n').slice(0, 8000) }))
 }
 
 async function pageSections(document: PDFDocumentProxy, onProgress: (message: string) => void): Promise<TextbookSection[]> {
@@ -73,19 +79,22 @@ export async function readTextbookPdf(file: File, onProgress: (message: string) 
   sections: TextbookSection[]
   indexSource: 'bookmarks' | 'page text' | 'unreadable'
 }> {
-  if (file.size > 150_000_000) throw new Error('Choose a PDF smaller than 150 MB.')
+  if (file.size > 500_000_000) throw new Error('Choose a PDF up to 500 MB.')
   if ((await file.slice(0, 5).text()) !== '%PDF-') throw new Error('Choose a valid PDF file.')
   onProgress('Opening PDF and reading its chapter bookmarks…')
-  const task = getDocument({ data: new Uint8Array(await file.arrayBuffer()) })
+  const url = URL.createObjectURL(file)
   try {
-    const document = await task.promise
-    const bookmarks = await bookmarkSections(document, onProgress)
-    if (bookmarks.length >= 3) return { pageCount: document.numPages, sections: bookmarks, indexSource: 'bookmarks' }
-    const pages = await pageSections(document, onProgress)
-    if (pages.length) return { pageCount: document.numPages, sections: pages, indexSource: 'page text' }
-    return { pageCount: document.numPages, sections: bookmarks, indexSource: bookmarks.length ? 'bookmarks' : 'unreadable' }
+    const task = getDocument({ url })
+    try {
+      const document = await task.promise
+      const bookmarks = await bookmarkSections(document, onProgress)
+      if (bookmarks.length >= 3) return { pageCount: document.numPages, sections: bookmarks, indexSource: 'bookmarks' }
+      const pages = await pageSections(document, onProgress)
+      if (pages.length) return { pageCount: document.numPages, sections: pages, indexSource: 'page text' }
+      return { pageCount: document.numPages, sections: bookmarks, indexSource: bookmarks.length ? 'bookmarks' : 'unreadable' }
+    } finally { await task.destroy() }
   } catch (cause) {
     if (cause instanceof Error && /password/i.test(cause.message)) throw new Error('This PDF is password protected. Use an unlocked copy.')
     throw cause
-  } finally { await task.destroy() }
+  } finally { URL.revokeObjectURL(url) }
 }
