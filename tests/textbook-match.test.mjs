@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readingLevelLabel, recommendTextbookReadings, recommendTextbookSections, textbookTerms } from '../src/textbook-match.ts'
 import { topics } from '../src/data.ts'
+import { openStaxReadings, curatedOpenStaxSections } from '../src/openstax-reading.ts'
 
 test('chapter suggestions favor the book section whose title matches the curriculum topic', () => {
   const topic = { id: 'w4s0', title: 'Linear equations, inequalities and simultaneous equations', subject: 'Mathematics', week: '4' }
@@ -120,4 +121,35 @@ test('foundation biology chapters in an advanced book remain useful', () => {
   assert.match(result.now[1].reason, /biological organisation/)
   assert.deepEqual(result.check, [])
   assert.deepEqual(result.later, [])
+})
+
+test('the supplied OpenStax books use verified sections instead of shared words', () => {
+  const section = (title, page) => ({ title, path: title, page, kind: 'section', text: `${title}. This section explains the main ideas with definitions and examples for learners.` })
+  const cases = [
+    ['w1s0', 'intermediate-algebra-2e_-_WEB.pdf', 'Mathematics', section('1.3 Fractions', 53), section('11.4 Partial Fractions', 1053)],
+    ['w1s1', 'college-physics-2e_-_WEB.pdf', 'Physics', section('1.2 Physical Quantities and Units', 35), section('11.6 Gauge Pressure, Absolute Pressure, and Pressure Measurement', 475)],
+    ['w1s2', 'chemistry-2e_-_WEB.pdf', 'Chemistry', section('1.2 Phases and Classification of Matter', 27), section('1.4 Measurements', 39)],
+    ['w1s3', 'Concepts-Biology_-_WEB.pdf', 'Biology', section('1.1 Themes and Concepts of Biology', 21), section('24.1 Characteristics of Fungi', 500)]
+  ]
+  for (const [id, filename, subject, correct, wrong] of cases) {
+    const topic = topics.find(item => item.id === id)
+    const book = { id: filename, filename, title: filename, subject, sections: [correct, wrong] }
+    const result = recommendTextbookReadings([book], topic, { programme: 'refresher', levelLabel: '', week: 1, topics })
+    assert.deepEqual(result.now.map(item => item.match.section.page), [correct.page], id)
+    assert.deepEqual(result.check, [], id)
+    assert.deepEqual(result.later, [], id)
+    assert.match(result.now[0].reason, /part of the topic/)
+  }
+})
+
+test('verified OpenStax entries cover each learning topic through week 22', () => {
+  for (const topic of topics.filter(item => Number(item.week) <= 22)) {
+    assert.ok(openStaxReadings[topic.id]?.length, topic.id)
+  }
+  const sections = [
+    { title: '1.1 Themes and Concepts of Biology', path: 'Chapter 1 › 1.1 Themes and Concepts of Biology', page: 21, kind: 'section' },
+    { title: '24.1 Characteristics of Fungi', path: 'Chapter 24 › 24.1 Characteristics of Fungi', page: 500, kind: 'section' }
+  ]
+  assert.deepEqual(curatedOpenStaxSections('Concepts-Biology_-_WEB.pdf', 'w1s3', sections)?.map(item => item.page), [21])
+  assert.equal(curatedOpenStaxSections('another-book.pdf', 'w1s3', sections), null)
 })
