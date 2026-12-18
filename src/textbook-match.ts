@@ -1,4 +1,5 @@
-import type { Row } from './data'
+import { topics as defaultTopics, type Row } from './data.ts'
+import { curatedOpenStaxSections, openStaxBookRank, openStaxSectionOrder } from './openstax-reading.ts'
 
 export type TextbookSection = {
   title: string
@@ -10,7 +11,7 @@ export type TextbookSection = {
 
 export type SectionMatch = { section: TextbookSection; matched: string[]; confidence: 'Strong' | 'Possible'; evidence: 'heading' | 'text'; score: number }
 export type ReadingContext = { programme: 'refresher' | 'school'; levelLabel: string; week: number; topics: Row[] }
-export type MatchableBook = { id: string; title: string; subject: string; sections: TextbookSection[] }
+export type MatchableBook = { id: string; title: string; subject: string; filename?: string; sections: TextbookSection[] }
 export type ReadingFit = 'Now' | 'Check' | 'Later'
 export type SectionLevel = 'Introductory' | 'Developing' | 'Advanced' | 'Unclear'
 export type ReadingChoice<T extends MatchableBook> = { book: T; match: SectionMatch; fit: ReadingFit; level: SectionLevel; reason: string; score: number }
@@ -170,6 +171,16 @@ function benchmarkSection(match: SectionMatch, topic: Row, context: ReadingConte
   return {fit: 'Now', level: 'Introductory', reason: `The heading and opening pages cover ${focus}.`}
 }
 
+function curatedMatch(section: TextbookSection, topicId: string, filename: string, week: number): SectionMatch {
+  const order = openStaxSectionOrder(topicId, section.title)
+  return { section, matched: [], confidence: 'Strong', evidence: 'heading', score: 100 - openStaxBookRank(filename, week) * 5 - Math.max(0, order) }
+}
+
+function curatedBenchmark(match: SectionMatch): {fit: ReadingFit; level: SectionLevel; reason: string} {
+  if ((match.section.text || '').trim().length < 40) return {fit: 'Check', level: 'Unclear', reason: 'This section is listed for the topic, but its opening page could not be checked. Review the page before studying.'}
+  return {fit: 'Now', level: 'Introductory', reason: `Read this section for ${match.section.title.replace(/^(?:chapter\s+)?\d+(?:\.\d+)*\s*/, '').toLowerCase()}. It covers part of the topic.`}
+}
+
 export function recommendTextbookReadings<T extends MatchableBook>(books: T[], topic: Row, context: ReadingContext): {
   now: ReadingChoice<T>[]
   check: ReadingChoice<T>[]
@@ -181,11 +192,14 @@ export function recommendTextbookReadings<T extends MatchableBook>(books: T[], t
   const later: ReadingChoice<T>[] = []
   const unmatched: T[] = []
   for (const book of books.filter(item => item.subject === topic.subject)) {
-    const choices = recommendTextbookSections(book.sections, topic, 30).filter(match => {
+    const isOriginalTopic = defaultTopics.some(item => item.id === topic.id && item.title === topic.title)
+    const curated = context.programme === 'refresher' && isOriginalTopic ? curatedOpenStaxSections(book.filename, topic.id, book.sections) : null
+    const matches = curated === null ? recommendTextbookSections(book.sections, topic, 30) : curated.map(section => curatedMatch(section, topic.id, book.filename || '', context.week))
+    const choices = matches.filter(match => {
       // A section solely about a later topic should not appear as a reading suggestion now.
-      return match.evidence === 'heading' || (!laterHeadingTopic(match.section, topic, context) && !advancedHeading(match.section, topic, readingStage(context)))
+      return curated !== null || match.evidence === 'heading' || (!laterHeadingTopic(match.section, topic, context) && !advancedHeading(match.section, topic, readingStage(context)))
     }).map(match => {
-      return { book, match, ...benchmarkSection(match, topic, context), score: match.score }
+      return { book, match, ...(curated === null ? benchmarkSection(match, topic, context) : curatedBenchmark(match)), score: match.score }
     })
     if (!choices.length) { unmatched.push(book); continue }
     const byScore = (a: ReadingChoice<T>, b: ReadingChoice<T>) => b.score - a.score || a.match.section.page - b.match.section.page
