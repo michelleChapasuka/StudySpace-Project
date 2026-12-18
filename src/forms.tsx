@@ -32,7 +32,7 @@ export const defaults: Record<Kind,Record<string,string>> = {
   settings:{weeklyMin:'8',weeklyMax:'10',Mathematics:'2.5',Physics:'1.5',Chemistry:'1.5',Biology:'1.5',revision:'2',reminders:'Study sessions,Assessments,Unfinished activities,Weekly target,Revision,Milestones'}
 }
 export type Editor = {kind:Kind; row?:Row; preset?:Record<string,string>}
-export function RecordForm({editor,allTopics,assessments,subjects=refresherSubjects,schoolBlocks=0,onClose,onSave}:{editor:Editor;allTopics:Row[];assessments:Row[];subjects?:readonly string[];schoolBlocks?:number;onClose:()=>void;onSave:(row:Row)=>boolean}) {
+export function RecordForm({editor,allTopics,assessments,subjects=refresherSubjects,schoolBlocks=0,onClose,onSave,onUploadTextbook}:{editor:Editor;allTopics:Row[];assessments:Row[];subjects?:readonly string[];schoolBlocks?:number;onClose:()=>void;onSave:(row:Row)=>boolean;onUploadTextbook?:(subject:string)=>void}) {
   const {kind,row,preset} = editor
   const [values,setValues] = useState<Row>(()=>({id:row?.id || crypto.randomUUID(),date:day(),subject:subjects[0],type:kind==='plans'||kind==='sessions'?activities[0]:'',...defaults[kind],...preset,...row,...(row && kind==='plans'?{repeat:'0'}:{})}))
   let visibleFields=fields[kind]
@@ -95,6 +95,7 @@ export function RecordForm({editor,allTopics,assessments,subjects=refresherSubje
       <header><h2 id="editor-title">{kind==='settings'?'Study preferences':(row?'Edit ':'Add ')+labels[kind]}</h2><button className="icon" aria-label="Close" onClick={onClose}><X size={20}/></button></header>
       <form onSubmit={submit}>
         {kind==='credentials'&&<p className="detail-line">Record an award you have received. Use the issuer’s exact title for your CV.</p>}
+        {kind==='resources'&&onUploadTextbook&&<p className="detail-line">Have a downloaded textbook PDF? <button type="button" className="text-btn" onClick={()=>onUploadTextbook(values.subject)}>Upload it and find weekly chapters</button></p>}
         <div className="form-grid">{visibleFields.map(([key,label,input,options],index)=>{
           const value = values[key] || ''
           return <label key={key} className={['area','rich','checks'].includes(input||'')?'wide':''}>{label}

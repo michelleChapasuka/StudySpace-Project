@@ -21,6 +21,12 @@ npm run dev
 
 Without Supabase configuration, records are stored in this browser on this site. The timer also uses this browser's storage so it can recover timestamps after a reload. Analytics lets you export or restore a JSON backup, download a CSV report, or print a report as PDF. Restore merges records by ID and replaces matching records after confirmation.
 
+## PDF textbook library
+
+Open **Resources → My PDF textbooks → Upload textbook**, choose a downloaded PDF and its subject, and save it. The PDF is read in the browser. StudySpace uses its chapter bookmarks when available, or searchable page text otherwise, to suggest reading for the selected programme week or school study block. Use the week selector to look ahead. The same suggestions appear in each curriculum topic’s resource guide; **Open at this page** opens your PDF at the suggested PDF page number. The match shows which topic words were found, so you can check that the chapter really fits.
+
+PDFs up to 150 MB are stored in this browser’s file storage, separately from saved URL resources. They stay on this device and are not part of account sync or JSON backups; re-upload the PDF on another device or after clearing browser data. Image-only scans have no searchable text unless the PDF has useful chapter bookmarks. No AI service or API key is needed for these keyword-based suggestions.
+
 ## Enable personal accounts and device sync
 
 1. Create or select a Supabase project and run `supabase/schema.sql` in its SQL editor.

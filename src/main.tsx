@@ -23,6 +23,8 @@ import {blockUnlocked, checkpointQuestions} from './school-checkpoints'
 import {SchoolCheckpoint} from './SchoolCheckpoint'
 import {TopicResources} from './TopicResources'
 import {SpanishLessons} from './SpanishLessons'
+import {TextbookLibrary} from './TextbookLibrary'
+import {useTextbooks} from './textbook-store'
 import {resetNonDiagnosticAssessments} from './assessment-reset'
 import './style.css'
 
@@ -38,7 +40,7 @@ const descriptions: Record<Page,string> = {
  Overview:'', Curriculum:'Your 24-week mathematics and science learning programme.', 'Study Planner':'Schedule study time and compare it with what you actually studied.',
  'Study Timer':'Track active study time and keep a record of every session.', Journal:'Keep your notes, questions and reflections in one place.',
  Assessments:'Record results, compare attempts and learn from mistakes.', Revision:'Revisit difficult topics and record what you can recall and apply.',
- Resources:'Organise learning materials by subject and curriculum topic.', Analytics:'Explore and export progress from your recorded activities.',
+ Resources:'Save learning materials and find textbook chapters for each week.', Analytics:'Explore and export progress from your recorded activities.',
  Goals:'Set targets and track your programme milestones.', Certificates:'Plan milestone assessments and keep a portfolio of certificates and badges.',
  'Spanish Lessons':'Learn useful Spanish by listening, speaking and practising short conversations.'
 }
@@ -160,6 +162,8 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
  const [diagnostic,setDiagnostic]=useState<typeof refresherSubjects[number]|null>(null)
  const [editor,setEditor]=useState<Editor|null>(null)
  const [guideTopic,setGuideTopic]=useState<Row|null>(null)
+ const [textbookUploadOpen,setTextbookUploadOpen]=useState(false)
+ const [textbookUploadSubject,setTextbookUploadSubject]=useState(subjects[0]||'')
  const [checkpoint,setCheckpoint]=useState<{subject:string;block:number}|null>(null)
  const [notice,setNotice]=useState('')
  const [showAlerts,setShowAlerts]=useState(false)
@@ -183,6 +187,8 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
  const weeklyMin=Number(settings.weeklyMin),weeklyMax=Number(settings.weeklyMax)
  const modified=new Map(data.topics.map(r=>[r.id,r]))
  const allTopics=[...topics.map(r=>modified.get(r.id)||r),...data.topics.filter(r=>!topics.some(t=>t.id===r.id))].filter(r=>r.hidden!=='true').sort((a,b)=>Number(a.week)-Number(b.week)||Number(a.order)-Number(b.order))
+ const textbookScope=account+':'+(profile?.id||'refresher')
+ const textbookLibrary=useTextbooks(textbookScope)
  const topicUnlocked=(topic:Row)=>!profile||blockUnlocked(profile,data,allTopics,topic.subject,Number(topic.week))
  const studyTopics=allTopics.filter(topicUnlocked)
  const week=profile?Number(settings.block||1):settings.start?Math.min(24,Math.max(1,Math.floor((dateAt(today).getTime()-dateAt(settings.start).getTime())/604800000)+1)):1
@@ -199,6 +205,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
  const openEditor=(kind:Kind,row?:Row,preset?:Record<string,string>)=>setEditor({kind,row,preset})
  const notify=(text:string)=>setNotice(text)
  function go(name:Page){location.hash=slug(name);setDrawer(false);window.scrollTo(0,0)}
+ function showTextbookUpload(subject=subjects[0]||''){setEditor(null);setGuideTopic(null);setTextbookUploadSubject(subject);go('Resources');setTextbookUploadOpen(true)}
  function update(kind:Kind,row:Row){return save([{kind,id:row.id,row}])}
  function remove(kind:Kind,row:Row){
   setConfirm({label:'Delete this '+labels[kind]+'?',run:()=>{
@@ -456,6 +463,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
  function renderResources(){
   const resources=filters(data.resources)
   return <>{profile?<SchoolSources profile={profile}/>:<Panel title="Recommended platforms"><div className="resources-grid">{recommended.map(([name,description,url])=><a className="resource-link" key={name} href={url} target="_blank" rel="noreferrer"><LibraryBig size={20}/><strong>{name}</strong><small>{description}</small><ArrowUpRight size={16}/></a>)}</div></Panel>}
+   <TextbookLibrary scope={textbookScope} subjects={subjects} topics={allTopics} currentWeek={week} maxWeek={profile?Number(profile.blocks):24} periodLabel={profile?'Study block':'Week'} books={textbookLibrary.books} error={textbookLibrary.error} refresh={textbookLibrary.refresh} uploadOpen={textbookUploadOpen} suggestedSubject={textbookUploadSubject} onUploadOpen={showTextbookUpload} onUploadClose={()=>setTextbookUploadOpen(false)}/>
    {filterBar()}<Panel title="Saved resources">{resources.length?<div className="records">{resources.map(r=><div className="record" key={r.id}><Subject name={r.subject}/><div><strong>{safeLink(r.url)?<a href={safeLink(r.url)} target="_blank" rel="noreferrer">{r.title} <ArrowUpRight size={13}/></a>:r.title}</strong><small>{r.subject} · {topicName(r.topic,allTopics)} · {r.type}</small>{r.providerTopic&&<p>{r.provider} · {r.providerTopic}</p>}{r.providerPath&&<p>{r.providerPath}</p>}{r.titleCheck==='Checked by me'&&<small>Provider title checked by you</small>}{r.notes&&<p>{r.notes}</p>}</div><Badge>{r.status}</Badge>{rowButtons('resources',r)}</div>)}</div>:<Empty icon={LibraryBig} title="No matching resources"/>}</Panel></>
  }
  async function restoreBackup(file:File){
@@ -597,8 +605,8 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
   </div>
   {notice&&<div className="toast" role="status">{notice}<button className="icon" aria-label="Dismiss" onClick={()=>setNotice('')}><X size={16}/></button></div>}
   {diagnostic&&<Diagnostic subject={diagnostic} onClose={()=>setDiagnostic(null)} onSave={(row,errors)=>save([{kind:'assessments',id:row.id,row},...errors.map(item=>({kind:'errors' as const,id:item.id,row:item}))])}/>}
-  {editor&&<RecordForm key={editor.kind+editor.row?.id} editor={editor} allTopics={studyTopics} assessments={data.assessments} subjects={subjects} schoolBlocks={profile?Number(profile.blocks):0} onClose={()=>setEditor(null)} onSave={saveEditor}/>}
-  {guideTopic&&<TopicResources topic={guideTopic} profile={profile} resources={data.resources} onClose={()=>setGuideTopic(null)} onMessage={notify} onSave={preset=>{setGuideTopic(null);openEditor('resources',undefined,preset)}} onEdit={row=>{setGuideTopic(null);openEditor('resources',row)}}/>}
+  {editor&&<RecordForm key={editor.kind+editor.row?.id} editor={editor} allTopics={studyTopics} assessments={data.assessments} subjects={subjects} schoolBlocks={profile?Number(profile.blocks):0} onClose={()=>setEditor(null)} onSave={saveEditor} onUploadTextbook={showTextbookUpload}/>}
+  {guideTopic&&<TopicResources topic={guideTopic} profile={profile} resources={data.resources} textbooks={textbookLibrary.books} onClose={()=>setGuideTopic(null)} onMessage={notify} onUploadTextbook={showTextbookUpload} onSave={preset=>{setGuideTopic(null);openEditor('resources',undefined,preset)}} onEdit={row=>{setGuideTopic(null);openEditor('resources',row)}}/>}
   {checkpoint&&profile&&<SchoolCheckpoint key={checkpoint.subject+checkpoint.block} profile={profile} subject={checkpoint.subject} block={checkpoint.block} questions={checkpointQuestions(profile,data,allTopics,checkpoint.subject,checkpoint.block)} canAttempt={checkpoint.block===1||blockUnlocked(profile,data,allTopics,checkpoint.subject,checkpoint.block-1)} onClose={()=>setCheckpoint(null)} onSave={row=>update('assessments',row)} onQuestions={row=>update('settings',row)}/>}
   {confirm&&<div className="overlay"><section className="modal confirm" role="alertdialog" aria-label={confirm.label}><h2>{confirm.label}</h2><div className="button-row"><button autoFocus className="button secondary" onClick={()=>setConfirm(null)}>Cancel</button><button className="button primary" onClick={()=>{confirm.run();setConfirm(null)}}>Confirm</button></div></section></div>}
  </div>

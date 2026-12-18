@@ -2,23 +2,29 @@ import { ArrowUpRight, BookOpen, Copy, Plus, X } from 'lucide-react'
 import { safeLink, type Row } from './data'
 import { prioritySources, type SchoolProfile } from './school'
 import { topicResourceRoutes, type ResourceRoute } from './topic-resources'
+import { TextbookSuggestions } from './TextbookLibrary'
+import type { Textbook } from './textbook-store'
 
 export function TopicResources({
   topic,
   profile,
   resources,
+  textbooks,
   onClose,
   onSave,
   onEdit,
-  onMessage
+  onMessage,
+  onUploadTextbook
 }: {
   topic: Row
   profile: SchoolProfile | null
   resources: Row[]
+  textbooks: Textbook[]
   onClose: () => void
   onSave: (preset: Record<string, string>) => void
   onEdit: (row: Row) => void
   onMessage: (message: string) => void
+  onUploadTextbook: (subject: string) => void
 }) {
   const saved = resources.filter((resource) => resource.topic === topic.id)
   const suggestions = topicResourceRoutes(topic, profile)
@@ -54,6 +60,11 @@ export function TopicResources({
           </button>
         </header>
         {topic.objectives && <p className="detail-line">{topic.objectives}</p>}
+        <section className="guide-section">
+          <h3>From your PDF textbooks</h3>
+          {textbooks.some(book => book.subject === topic.subject) ? <TextbookSuggestions topic={topic} books={textbooks}/> : <p className="detail-line">Upload a {topic.subject} textbook to find matching chapters for this topic.</p>}
+          <button className="button secondary" onClick={()=>onUploadTextbook(topic.subject)}><Plus size={15}/>Upload textbook</button>
+        </section>
         <section className="guide-section">
           <h3>Your saved resource matches</h3>
           <p className="detail-line">
