@@ -1,4 +1,4 @@
-import { collections, empty, safeLink, type Data, type Kind, type Row } from './data'
+import { collections, empty, safeLink, type Data, type Kind, type Row } from './data.ts'
 
 export type SchoolProfile = Row & {
   tier: 'school'
@@ -245,8 +245,8 @@ export function forProgramme(data: Data, workspace: string): Data {
 export function programmeChanges(changes: { kind: Kind; id: string; row: Row | null }[], workspace: string) {
   return changes.map((change) => {
     const id =
-      workspace && change.kind === 'settings' && change.id === 'preferences'
-        ? workspace + '-preferences'
+      workspace && change.kind === 'settings' && (change.id === 'preferences' || change.id === 'spanish-lessons-v1')
+        ? workspace + '-' + change.id
         : change.id
     return {
       ...change,

@@ -24,13 +24,15 @@ import {SchoolCheckpoint} from './SchoolCheckpoint'
 import {TopicResources} from './TopicResources'
 import {SpanishLessons} from './SpanishLessons'
 import {TextbookLibrary} from './TextbookLibrary'
-import {useTextbooks} from './textbook-store'
+import {clearTextbooks,useTextbooks} from './textbook-store'
+import {StudySettings} from './StudySettings'
+import {planStudyReset,type ResetOptions} from './study-reset'
 import {resetNonDiagnosticAssessments} from './assessment-reset'
 import './style.css'
 
 const navigation = [
  ['Overview',LayoutDashboard],['Curriculum',BookOpen],['Study Planner',CalendarDays],['Study Timer',Timer],['Journal',NotebookPen],
- ['Assessments',ClipboardCheck],['Certificates',Award],['Revision',RotateCcw],['Resources',LibraryBig],['Analytics',ChartNoAxesColumnIncreasing],['Goals',Target],['Spanish Lessons',Languages]
+ ['Assessments',ClipboardCheck],['Certificates',Award],['Revision',RotateCcw],['Resources',LibraryBig],['Analytics',ChartNoAxesColumnIncreasing],['Goals',Target],['Spanish Lessons',Languages],['Settings',Settings]
 ] as const
 type Page = typeof navigation[number][0]
 const subjectIcons = [Calculator,Atom,FlaskConical,Leaf]
@@ -43,7 +45,8 @@ const descriptions: Record<Page,string> = {
  Assessments:'Record results, compare attempts and learn from mistakes.', Revision:'Revisit difficult topics and record what you can recall and apply.',
  Resources:'Save learning materials and find textbook chapters for each week.', Analytics:'Explore and export progress from your recorded activities.',
  Goals:'Set targets and track your programme milestones.', Certificates:'Plan milestone assessments and keep a portfolio of certificates and badges.',
- 'Spanish Lessons':'Learn useful Spanish by listening, speaking and practising short conversations.'
+ 'Spanish Lessons':'Learn useful Spanish by listening, speaking and practising short conversations.',
+ Settings:'Manage study preferences, appearance and saved data.'
 }
 function Subject({name}:{name:string}) {
  const ix=refresherSubjects.findIndex(s=>s===name)
@@ -176,15 +179,16 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
  const [filter,setFilter]=useState({subject:'',topic:'',query:'',from:'',to:'',phase:''})
  const [openWeek,setOpenWeek]=useState<string[]>([])
  const activeKey='studyspace.timer.'+account+(profile?'.'+profile.id:'')
+ const settings:Record<string,string>={...defaults.settings,...(profile?{weeklyMin:profile.weeklyMin,weeklyMax:profile.weeklyMax}:{}),...data.settings.find(r=>r.id==='preferences'||r.key==='preferences')}
  const [active,setActive]=useState<Active|null>(()=>JSON.parse(localStorage.getItem(activeKey)||'null'))
- const [timer,setTimer]=useState({subject:subjects[0] as string,topic:'',type:activities[0],notes:'',mode:'Stopwatch',work:25,rest:5,plan:''})
+ const [timer,setTimer]=useState(()=>({subject:subjects[0] as string,topic:'',type:activities[0],notes:'',mode:settings.timerMode||'Stopwatch',work:Number(settings.focusMinutes)||25,rest:Number(settings.breakMinutes)||5,plan:''}))
  useEffect(()=>{const handle=()=>{setPage(getPage());setFilter({subject:'',topic:'',query:'',from:'',to:'',phase:''})};window.addEventListener('hashchange',handle);return ()=>window.removeEventListener('hashchange',handle)},[])
  useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('studyspace.dark',String(dark))},[dark])
  useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),active?250:30000);return ()=>clearInterval(id)},[active])
  useEffect(()=>{const handle=(e:StorageEvent)=>{if(e.key===activeKey)setActive(JSON.parse(e.newValue||'null'))};window.addEventListener('storage',handle);return ()=>window.removeEventListener('storage',handle)},[activeKey])
  useEffect(()=>{if(!notice)return;const id=setTimeout(()=>setNotice(''),4500);return ()=>clearTimeout(id)},[notice])
  const today=day(new Date(now)), startWeek=monday(today), endWeek=shift(startWeek,6)
- const settings:Record<string,string>={...defaults.settings,...(profile?{weeklyMin:profile.weeklyMin,weeklyMax:profile.weeklyMax}:{}),...data.settings.find(r=>r.id==='preferences'||r.key==='preferences')}
+ useEffect(()=>{if(!active)setTimer(previous=>({...previous,mode:settings.timerMode||'Stopwatch',work:Number(settings.focusMinutes)||25,rest:Number(settings.breakMinutes)||5}))},[settings.timerMode,settings.focusMinutes,settings.breakMinutes])
  const weeklyMin=Number(settings.weeklyMin),weeklyMax=Number(settings.weeklyMax)
  const allTopics=useMemo(()=>{
   const modified=new Map(data.topics.map(r=>[r.id,r]))
@@ -255,6 +259,24 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
  function storeActive(value:Active|null){
   if(value)localStorage.setItem(activeKey,JSON.stringify(value));else localStorage.removeItem(activeKey)
   setActive(value);setNow(Date.now())
+ }
+ async function resetStudyData(options:ResetOptions){
+  if(account!=='local'&&message!=='Synced to your account')throw new Error('Wait for account sync to finish before resetting study data.')
+  const changes=planStudyReset(allData,profile?.id||'',options)
+  if(changes.length&&!restore(changes))throw new Error('Could not save the reset. Your records were not cleared.')
+  const all=options.mode==='everything'
+  for(let index=localStorage.length-1;index>=0;index--){
+   const key=localStorage.key(index)
+   const draft=key&&(key.startsWith(`studyspace.milestone-draft.${account}.`)||key.startsWith(`studyspace.milestone-draft.v2.${account}.`))
+   if(key&&(all?key===`studyspace.timer.${account}`||key.startsWith(`studyspace.timer.${account}.`)||draft:key===activeKey||(!profile&&draft)))localStorage.removeItem(key)
+  }
+  setActive(null)
+  if(all||options.documents){
+   try{await clearTextbooks(account,all?null:profile?.id||'')}
+   catch{throw new Error('Study records were reset, but saved textbook PDFs could not be removed. Open My PDF textbooks to review them.')}
+   await textbookLibrary.refresh()
+  }
+  notify(all?'All learning data was reset.':'Study progress was reset.')
  }
  function startTimer(event:FormEvent){
   event.preventDefault()
@@ -584,15 +606,15 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
    <Panel title="Programme milestones"><div className="records">{milestones.map(([label,done])=><div className="record" key={label}><span className="subject-icon s0"><Target size={16}/></span><div><strong>{label}</strong></div><Badge>{done?'Complete':'Upcoming'}</Badge></div>)}</div></Panel>
   </>
  }
- const pageContent:Record<Page,()=>ReactNode>={Overview:renderDashboard,Curriculum:renderCurriculum,'Study Planner':renderPlanner,'Study Timer':renderTimer,Journal:renderJournal,Assessments:renderAssessments,Certificates:renderCertificates,Revision:renderRevision,Resources:renderResources,Analytics:renderAnalytics,Goals:renderGoals,'Spanish Lessons':()=> <SpanishLessons progress={data.settings.find(row=>row.id==='spanish-lessons-v1')} onSave={row=>update('settings',row)}/>}
+ const pageContent:Record<Page,()=>ReactNode>={Overview:renderDashboard,Curriculum:renderCurriculum,'Study Planner':renderPlanner,'Study Timer':renderTimer,Journal:renderJournal,Assessments:renderAssessments,Certificates:renderCertificates,Revision:renderRevision,Resources:renderResources,Analytics:renderAnalytics,Goals:renderGoals,'Spanish Lessons':()=> <SpanishLessons progress={data.settings.find(row=>row.id===(profile?profile.id+'-spanish-lessons-v1':'spanish-lessons-v1'))||data.settings.find(row=>row.id==='spanish-lessons-v1')} onSave={row=>update('settings',row)}/>,Settings:()=> <StudySettings data={allData} workspace={profile?.id||''} programmeName={profile?profileTitle(profile):'the refresher programme'} preferences={settings} dark={dark} onDark={setDark} onEdit={()=>openEditor('settings',{...settings,id:'preferences'})} onBackup={()=>download('studyspace-backup.json',JSON.stringify(allData,null,2),'application/json')} resetReady={account==='local'||message==='Synced to your account'} onReset={resetStudyData}/>}
  const actions:Partial<Record<Page,[Kind,string]>>={Curriculum:['topics','Add topic'],'Study Planner':['plans','Add activity'],Journal:['journal','New entry'],Assessments:['assessments','Add assessment'],Revision:['reviews','Schedule a review'],Resources:['resources','Save resource'],Goals:['goals','Add goal']}
  const action=actions[page]
  return <div className={'shell '+(collapsed?'collapsed ':'')+(drawer?'drawer-open':'')}>
   {drawer&&<button className="scrim" aria-label="Close navigation" onClick={()=>setDrawer(false)}/>}
   <aside className="sidebar">
    <div className="side-top"><button className="brand" onClick={()=>go('Overview')} aria-label="StudySpace overview"><span><GraduationCap size={23}/></span><b>StudySpace<small>PERSONAL LEARNING</small></b></button><button className="icon collapse-btn" aria-label={collapsed?'Expand navigation':'Collapse navigation'} onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={16}/></button><button className="icon drawer-close" aria-label="Close navigation" onClick={()=>setDrawer(false)}><X size={18}/></button></div>
-   <nav aria-label="Main navigation"><p>WORKSPACE</p>{navigation.slice(0,6).map(([name,Icon])=><button key={name} title={name} aria-current={page===name?'page':undefined} onClick={()=>go(name)}><Icon size={18}/><span>{name}</span>{name==='Study Timer'&&active&&<i/>}</button>)}<p>LEARNING TOOLS</p>{navigation.slice(6).map(([name,Icon])=><button key={name} title={name} aria-current={page===name?'page':undefined} onClick={()=>go(name)}><Icon size={18}/><span>{name}</span></button>)}</nav>
-   <div className="side-bottom"><button className="side-settings" title="Preferences" onClick={()=>openEditor('settings',{...settings,id:'preferences'})}><Settings size={17}/> <span>Preferences</span></button><div className="account"><span className="avatar">{email?email.slice(0,2).toUpperCase():'S'}</span><div><b>{email||'My workspace'}</b><small>{account==='local'?'Local workspace':'Personal account'}</small></div>{email&&<button className="text-btn" onClick={()=>void cloud?.auth.signOut()}>Sign out</button>}</div></div>
+   <nav aria-label="Main navigation"><p>WORKSPACE</p>{navigation.slice(0,6).map(([name,Icon])=><button key={name} title={name} aria-current={page===name?'page':undefined} onClick={()=>go(name)}><Icon size={18}/><span>{name}</span>{name==='Study Timer'&&active&&<i/>}</button>)}<p>LEARNING TOOLS</p>{navigation.slice(6,-1).map(([name,Icon])=><button key={name} title={name} aria-current={page===name?'page':undefined} onClick={()=>go(name)}><Icon size={18}/><span>{name}</span></button>)}</nav>
+   <div className="side-bottom"><button className="side-settings" title="Settings" aria-current={page==='Settings'?'page':undefined} onClick={()=>go('Settings')}><Settings size={17}/> <span>Settings</span></button><div className="account"><span className="avatar">{email?email.slice(0,2).toUpperCase():'S'}</span><div><b>{email||'My workspace'}</b><small>{account==='local'?'Local workspace':'Personal account'}</small></div>{email&&<button className="text-btn" onClick={()=>void cloud?.auth.signOut()}>Sign out</button>}</div></div>
   </aside>
   <div className="main-shell">
    <header className="topbar">
