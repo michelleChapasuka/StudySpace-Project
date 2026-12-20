@@ -31,6 +31,14 @@ For the 22 supplied OpenStax PDFs, the unedited refresher topics in weeks 1–22
 
 PDFs up to 500 MB are stored in this browser’s file storage, separately from saved URL resources. Large PDFs can take longer to index and are subject to the browser’s available storage. They stay on this device and are not part of account sync or JSON backups; re-upload the PDF on another device or after clearing browser data. Image-only scans have no searchable text unless the PDF has useful chapter bookmarks. No AI service or API key is needed for these keyword-based suggestions.
 
+## Settings and resetting study data
+
+Open **Settings** from the bottom of the sidebar to edit weekly study hours, reminder types, and the default timer mode and focus/break lengths. You can also choose a light or dark theme on this device. Timer defaults apply to new timer setup; they do not alter a running session.
+
+**Reset study data** offers two choices. **Progress and study time** affects the current programme only: topic completion returns to Not started; study sessions, completed plans, review records, completed non-diagnostic assessments and their mistakes are removed; an active timer and exam drafts are cleared. Upcoming plans and assessments, journal notes, goals, tasks, saved resources, credentials, school profiles, preferences, Spanish lessons, and uploaded textbook PDFs remain. Diagnostic results and school checkpoint attempts stay unless you select the diagnostic option. School checkpoint access therefore remains unlocked when its attempts are kept. You can separately include diagnostics/checkpoints, Spanish lesson progress, textbook PDFs and record attachments, or plans/notes/goals/tasks. Credentials stay, but their link to a removed assessment is cleared.
+
+**Everything in this account** removes learning records across all programmes, including diagnostics, lessons, school profiles, preferences, notes, credentials and attachments, plus saved textbook PDFs for that account in this browser. It does not delete your sign-in account. Both choices require a typed confirmation. **Export records backup** saves a JSON copy of learning records before a reset; textbook PDFs are not in that backup, so keep their original files. Signed-in accounts must finish syncing before a reset, so records on other devices are included. A reset cannot be undone after it syncs.
+
 ## Enable personal accounts and device sync
 
 1. Create or select a Supabase project and run `supabase/schema.sql` in its SQL editor.

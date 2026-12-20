@@ -67,6 +67,31 @@ export async function removeTextbook(id: string): Promise<void> {
   } finally { db.close() }
 }
 
+export async function clearTextbooks(account: string, workspace: string | null): Promise<number> {
+  const db = await database()
+  try {
+    return await new Promise((resolve, reject) => {
+      let removed = 0
+      const transaction = db.transaction(storeName, 'readwrite')
+      const store = transaction.objectStore(storeName)
+      const request = store.openCursor()
+      request.onsuccess = () => {
+        const cursor = request.result
+        if (!cursor) return
+        const scope = (cursor.value as Textbook).scope
+        if (workspace === null ? scope.startsWith(account + ':') : scope === account + ':' + (workspace || 'refresher')) {
+          cursor.delete()
+          removed++
+        }
+        cursor.continue()
+      }
+      request.onerror = () => reject(request.error || new Error('Could not remove saved textbooks.'))
+      transaction.oncomplete = () => resolve(removed)
+      transaction.onabort = () => reject(transaction.error || new Error('Could not remove saved textbooks.'))
+    })
+  } finally { db.close() }
+}
+
 export function useTextbooks(scope: string) {
   const [books, setBooks] = useState<Textbook[]>([])
   const [error, setError] = useState('')
