@@ -9,6 +9,7 @@ StudySpace is a personal study workspace for mathematics, physics, chemistry and
 - Find topic resource routes and save exact lesson links. Suggested provider routes and wording should be checked on the provider's site.
 - Practise six guided beginner Spanish lessons with browser speech playback and, where supported, microphone transcription. The practice dialogue uses prepared prompts rather than an AI conversation service.
 - Upload PDF textbooks and get reading suggestions for the selected week or school study block.
+- Optionally connect an OpenRouter key for free-model AI Study Help. The key is kept only in the current tab's memory.
 - Export and restore study records as JSON. Optional Supabase setup adds accounts and record sync.
 
 ## Run locally
@@ -36,6 +37,12 @@ In **Resources → My PDF textbooks**, choose **Add textbook** and assign each P
 StudySpace reads PDF bookmarks and searchable text on your device. For a selected week or study block, it compares relevant sections across your books with the current and later curriculum topics. Clear matches appear first; uncertain or mixed-level sections stay collapsed, and chapters about other topics are omitted. Each suggestion is labelled **Introductory**, **Developing**, **Advanced** or **Unclear** relative to that stage. A basic chapter in a college textbook can therefore appear as a current reading. Open a suggestion at its PDF page to check the examples before studying.
 
 These labels are local estimates based on section headings and extracted text, not AI analysis. Image-only scans may have too little readable text for suggestions. PDFs stay in the browser where you uploaded them; they are not included in account sync or JSON backups. Large collections depend on that browser's available storage.
+
+## Optional AI Study Help
+
+Open **Settings → OpenRouter AI**, paste a key, and choose **Connect and find models**. The **AI Study Help** page then offers free text chat models for the selected subject. StudySpace checks the live catalog for text input and output, the chat endpoint, enough context, zero prompt/completion/request pricing, and evidence of subject or general reasoning fit. It never uses OpenRouter's random free router or a paid fallback. Each question checks the chosen model's current price again and sets a zero-price provider cap.
+
+The key is held in memory for this tab only; reload, sign out or disconnect to clear it. It is not saved to StudySpace records, browser storage, account sync or backups. Requests go directly from this browser to OpenRouter. Use a key with a spend limit in OpenRouter. Only the subject, selected topic, question and any excerpt you paste are sent; uploaded PDFs are not sent automatically. Catalog descriptions are suitability clues, not proof of answer accuracy, so check calculations and factual claims. Free models and rate limits can change, and the feature needs an internet connection and your own key.
 
 ## Accounts and updates
 

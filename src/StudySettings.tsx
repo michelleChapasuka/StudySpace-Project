@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { ArrowDownToLine, Settings, Trash2, X } from 'lucide-react'
 import type { Data } from './data'
 import { planStudyReset, type ResetOptions } from './study-reset.ts'
+import { OpenRouterSetup } from './OpenRouterSetup.tsx'
+import type { OpenRouterSession } from './openrouter.ts'
 
-export function StudySettings({ data, workspace, programmeName, preferences, dark, onDark, onEdit, onBackup, resetReady, onReset }: {
+export function StudySettings({ data, workspace, programmeName, preferences, dark, onDark, onEdit, onBackup, resetReady, onReset, openRouter, onOpenStudyHelp }: {
   data: Data
   workspace: string
   programmeName: string
@@ -14,6 +16,8 @@ export function StudySettings({ data, workspace, programmeName, preferences, dar
   onBackup: () => void
   resetReady: boolean
   onReset: (options: ResetOptions) => Promise<void>
+  openRouter: OpenRouterSession
+  onOpenStudyHelp: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<ResetOptions['mode']>('progress')
@@ -52,6 +56,7 @@ export function StudySettings({ data, workspace, programmeName, preferences, dar
     <section className="panel"><header className="panel-header"><div><h2>Appearance</h2><p>Choose how StudySpace looks on this device.</p></div></header>
       <label className="settings-select">Theme<select value={dark ? 'Dark' : 'Light'} onChange={event => onDark(event.target.value === 'Dark')}><option>Light</option><option>Dark</option></select></label>
     </section>
+    <OpenRouterSetup session={openRouter} onOpenStudyHelp={onOpenStudyHelp} />
     <section className="panel"><header className="panel-header"><div><h2>Your data</h2><p>Export a backup before clearing study records. Uploaded textbook PDFs are stored separately and are not in the JSON backup.</p></div></header>
       <div className="button-row"><button className="button secondary" onClick={onBackup}><ArrowDownToLine size={15}/>Export records backup</button><button className="button danger" disabled={!resetReady} onClick={() => { setOpen(true); setError(''); setTyped('') }}><Trash2 size={15}/>Reset study data</button></div>
       {!resetReady && <p className="detail-line" role="status">Wait for account sync to finish before resetting study data.</p>}
