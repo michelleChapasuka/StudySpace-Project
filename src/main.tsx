@@ -26,13 +26,15 @@ import {SpanishLessons} from './SpanishLessons'
 import {TextbookLibrary} from './TextbookLibrary'
 import {clearTextbooks,useTextbooks} from './textbook-store'
 import {StudySettings} from './StudySettings'
+import {AIStudy} from './AIStudy'
+import {useOpenRouter,type OpenRouterSession} from './openrouter.ts'
 import {planStudyReset,type ResetOptions} from './study-reset'
 import {resetNonDiagnosticAssessments} from './assessment-reset'
 import './style.css'
 
 const navigation = [
  ['Overview',LayoutDashboard],['Curriculum',BookOpen],['Study Planner',CalendarDays],['Study Timer',Timer],['Journal',NotebookPen],
- ['Assessments',ClipboardCheck],['Certificates',Award],['Revision',RotateCcw],['Resources',LibraryBig],['Analytics',ChartNoAxesColumnIncreasing],['Goals',Target],['Spanish Lessons',Languages],['Settings',Settings]
+ ['Assessments',ClipboardCheck],['Certificates',Award],['Revision',RotateCcw],['Resources',LibraryBig],['Analytics',ChartNoAxesColumnIncreasing],['Goals',Target],['Spanish Lessons',Languages],['AI Study Help',Sparkles],['Settings',Settings]
 ] as const
 type Page = typeof navigation[number][0]
 const subjectIcons = [Calculator,Atom,FlaskConical,Leaf]
@@ -46,6 +48,7 @@ const descriptions: Record<Page,string> = {
  Resources:'Save learning materials and find textbook chapters for each week.', Analytics:'Explore and export progress from your recorded activities.',
  Goals:'Set targets and track your programme milestones.', Certificates:'Plan milestone assessments and keep a portfolio of certificates and badges.',
  'Spanish Lessons':'Learn useful Spanish by listening, speaking and practising short conversations.',
+ 'AI Study Help':'Ask a suitable free text model about a maths or science topic.',
  Settings:'Manage study preferences, appearance and saved data.'
 }
 function Subject({name}:{name:string}) {
@@ -112,6 +115,7 @@ function Root(){
 type SaveRecords=(changes:{kind:Kind;id:string;row:Row|null}[])=>boolean
 function LearningWorkspace({account,email}:{account:string;email?:string}){
  const records=useRecords(account)
+ const openRouter=useOpenRouter()
  const [choosing,setChoosing]=useState(false)
  useEffect(()=>{
   if(account!=='local'&&records.message!=='Synced to your account')return
@@ -151,11 +155,11 @@ function LearningWorkspace({account,email}:{account:string;email?:string}){
   ])
  }
  return <>
-  <App key={account+workspace} account={account} email={email} profile={profile} data={forProgramme(records.data,workspace)} allData={records.data} save={changes=>records.save(programmeChanges(changes,workspace))} restore={records.save} message={records.message} onChoose={()=>setChoosing(true)}/>
+  <App key={account+workspace} account={account} email={email} profile={profile} data={forProgramme(records.data,workspace)} allData={records.data} save={changes=>records.save(programmeChanges(changes,workspace))} restore={records.save} message={records.message} onChoose={()=>setChoosing(true)} openRouter={openRouter}/>
   {choosing&&<LearningProfiles profiles={profiles} current={workspace} onClose={()=>setChoosing(false)} onSelect={select} onCreate={create}/>}
  </>
 }
-function App({account,email,profile,data,allData,save,restore,message,onChoose}:{account:string;email?:string;profile:SchoolProfile|null;data:Data;allData:Data;save:SaveRecords;restore:SaveRecords;message:string;onChoose:()=>void}){
+function App({account,email,profile,data,allData,save,restore,message,onChoose,openRouter}:{account:string;email?:string;profile:SchoolProfile|null;data:Data;allData:Data;save:SaveRecords;restore:SaveRecords;message:string;onChoose:()=>void;openRouter:OpenRouterSession}){
  const subjects=profile?profileSubjects(profile):[...refresherSubjects]
  const topics=profile?noTopics:refresherTopics
  const phases=profile?schoolBlocks(profile):refresherPhases
@@ -265,6 +269,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
   const changes=planStudyReset(allData,profile?.id||'',options)
   if(changes.length&&!restore(changes))throw new Error('Could not save the reset. Your records were not cleared.')
   const all=options.mode==='everything'
+  if(all)openRouter.forget()
   for(let index=localStorage.length-1;index>=0;index--){
    const key=localStorage.key(index)
    const draft=key&&(key.startsWith(`studyspace.milestone-draft.${account}.`)||key.startsWith(`studyspace.milestone-draft.v2.${account}.`))
@@ -606,7 +611,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose}:
    <Panel title="Programme milestones"><div className="records">{milestones.map(([label,done])=><div className="record" key={label}><span className="subject-icon s0"><Target size={16}/></span><div><strong>{label}</strong></div><Badge>{done?'Complete':'Upcoming'}</Badge></div>)}</div></Panel>
   </>
  }
- const pageContent:Record<Page,()=>ReactNode>={Overview:renderDashboard,Curriculum:renderCurriculum,'Study Planner':renderPlanner,'Study Timer':renderTimer,Journal:renderJournal,Assessments:renderAssessments,Certificates:renderCertificates,Revision:renderRevision,Resources:renderResources,Analytics:renderAnalytics,Goals:renderGoals,'Spanish Lessons':()=> <SpanishLessons progress={data.settings.find(row=>row.id===(profile?profile.id+'-spanish-lessons-v1':'spanish-lessons-v1'))||data.settings.find(row=>row.id==='spanish-lessons-v1')} onSave={row=>update('settings',row)}/>,Settings:()=> <StudySettings data={allData} workspace={profile?.id||''} programmeName={profile?profileTitle(profile):'the refresher programme'} preferences={settings} dark={dark} onDark={setDark} onEdit={()=>openEditor('settings',{...settings,id:'preferences'})} onBackup={()=>download('studyspace-backup.json',JSON.stringify(allData,null,2),'application/json')} resetReady={account==='local'||message==='Synced to your account'} onReset={resetStudyData}/>}
+ const pageContent:Record<Page,()=>ReactNode>={Overview:renderDashboard,Curriculum:renderCurriculum,'Study Planner':renderPlanner,'Study Timer':renderTimer,Journal:renderJournal,Assessments:renderAssessments,Certificates:renderCertificates,Revision:renderRevision,Resources:renderResources,Analytics:renderAnalytics,Goals:renderGoals,'Spanish Lessons':()=> <SpanishLessons progress={data.settings.find(row=>row.id===(profile?profile.id+'-spanish-lessons-v1':'spanish-lessons-v1'))||data.settings.find(row=>row.id==='spanish-lessons-v1')} onSave={row=>update('settings',row)}/>,'AI Study Help':()=> <AIStudy session={openRouter} subjects={subjects} topics={studyTopics} onOpenSettings={()=>go('Settings')}/>,Settings:()=> <StudySettings data={allData} workspace={profile?.id||''} programmeName={profile?profileTitle(profile):'the refresher programme'} preferences={settings} dark={dark} onDark={setDark} onEdit={()=>openEditor('settings',{...settings,id:'preferences'})} onBackup={()=>download('studyspace-backup.json',JSON.stringify(allData,null,2),'application/json')} resetReady={account==='local'||message==='Synced to your account'} onReset={resetStudyData} openRouter={openRouter} onOpenStudyHelp={()=>go('AI Study Help')}/>}
  const actions:Partial<Record<Page,[Kind,string]>>={Curriculum:['topics','Add topic'],'Study Planner':['plans','Add activity'],Journal:['journal','New entry'],Assessments:['assessments','Add assessment'],Revision:['reviews','Schedule a review'],Resources:['resources','Save resource'],Goals:['goals','Add goal']}
  const action=actions[page]
  return <div className={'shell '+(collapsed?'collapsed ':'')+(drawer?'drawer-open':'')}>
