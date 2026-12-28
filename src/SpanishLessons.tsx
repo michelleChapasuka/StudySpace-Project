@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Headphones, Mic, MicOff, RotateCcw, Volume2 } from 'lucide-react'
 import type { Row } from './data'
 import { matchesSpanishAnswer, normalizeSpanish, spanishLessons } from './spanish-data'
+import { SpanishAIPractice } from './SpanishAIPractice.tsx'
+import type { OpenRouterSession } from './openrouter.ts'
 
 type SpeechResultEvent = { results: ArrayLike<ArrayLike<{ transcript: string }>> }
 type SpeechErrorEvent = { error: string }
@@ -22,7 +24,8 @@ type RecognitionWindow = Window & {
 
 const progressId = 'spanish-lessons-v1'
 
-export function SpanishLessons({ progress, onSave }: { progress?: Row; onSave: (row: Row) => boolean }) {
+export function SpanishLessons({ progress, onSave, session, onOpenSettings }: { progress?: Row; onSave: (row: Row) => boolean; session: OpenRouterSession; onOpenSettings: () => void }) {
+  const [mode, setMode] = useState<'ai' | 'guided'>('ai')
   const [lessonId, setLessonId] = useState(spanishLessons[0].id)
   const [turnIndex, setTurnIndex] = useState(0)
   const [answer, setAnswer] = useState('')
@@ -68,11 +71,13 @@ export function SpanishLessons({ progress, onSave }: { progress?: Row; onSave: (
   }
 
   function completeLesson() {
-    if (completed.includes(lesson.id)) return
+    if (completed.includes(lesson.id)) return true
     const next = [...completed, lesson.id]
     if (!onSave({ id: progressId, completed: next.join(',') })) {
       setFeedback('Your progress could not be saved. Try again.')
+      return false
     }
+    return true
   }
 
   function checkAnswer(value: string) {
@@ -142,9 +147,10 @@ export function SpanishLessons({ progress, onSave }: { progress?: Row; onSave: (
   return <div className="spanish-page">
     <section className="panel spanish-intro">
       <div><span className="badge">SPEAK • LISTEN • RESPOND</span><h2>Practice Spanish out loud</h2>
-        <p>Choose a short lesson. Hear useful phrases, say them yourself, then answer a guided conversation without reading from a script.</p></div>
+        <p>Choose a short lesson, then practise in an open AI conversation or the guided dialogue.</p></div>
       <div className="spanish-progress"><strong>{completed.length} / {spanishLessons.length}</strong><span>lessons completed</span></div>
     </section>
+    <div className="tabs spanish-mode-tabs"><button className={mode === 'ai' ? 'selected' : ''} onClick={() => setMode('ai')}>Open AI conversation</button><button className={mode === 'guided' ? 'selected' : ''} onClick={() => setMode('guided')}>Guided practice</button></div>
     <div className="spanish-layout">
       <section className="panel spanish-list" aria-label="Spanish lessons">
         <h2>Lessons</h2><p>Start with everyday situations.</p>
@@ -163,7 +169,7 @@ export function SpanishLessons({ progress, onSave }: { progress?: Row; onSave: (
             <button className="button secondary" onClick={() => listen('repeat', phrase.spanish)} disabled={!SpeechRecognition || listening}><Mic size={15}/>Repeat</button></div>
           </article>)}</div>
         </section>
-        <section className="panel spanish-dialogue">
+        {mode === 'ai' ? <SpanishAIPractice key={lesson.id} lesson={lesson} session={session} completed={completed.includes(lesson.id)} onComplete={completeLesson} onOpenSettings={onOpenSettings}/> : <section className="panel spanish-dialogue">
           <header className="panel-header"><div><h2>Guided conversation</h2><p>Turn {turnIndex + 1} of {lesson.turns.length} · Answer in Spanish</p></div><Headphones size={20}/></header>
           <div className="spanish-bubble tutor"><small>Practice partner</small><strong lang="es">{turn.prompt}</strong><span>{turn.english}</span>
             <button className="text-btn" onClick={() => speak(turn.prompt)} disabled={!canSpeak}><Volume2 size={14}/>Hear question</button></div>
@@ -178,8 +184,8 @@ export function SpanishLessons({ progress, onSave }: { progress?: Row; onSave: (
               {reply && turnIndex === lesson.turns.length - 1 && <button className="button secondary" onClick={() => chooseLesson(spanishLessons[(spanishLessons.findIndex(item => item.id === lessonId) + 1) % spanishLessons.length].id)}>Choose next lesson</button>}
               <button className="text-btn" onClick={() => chooseLesson(lesson.id)}><RotateCcw size={14}/>Start over</button></div></div>
           {reply && <details className="spanish-example"><summary>Compare with an example answer</summary><p lang="es">{turn.model}</p></details>}
-        </section>
-        <p className="spanish-note">This partner follows prepared dialogues; it cannot hold an open conversation. Browser speech features vary. Some browsers send microphone audio to their speech service for transcription. No AI account or key is needed.</p>
+        </section>}
+        {mode === 'guided' && <p className="spanish-note">The guided partner follows prepared dialogues. Browser speech features vary. Some browsers send microphone audio to their speech service for transcription. No AI key is needed for guided practice.</p>}
       </div>
     </div>
   </div>

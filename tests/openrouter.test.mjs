@@ -80,3 +80,20 @@ test('study request stops if the selected model becomes paid', async () => {
   await assert.rejects(askOpenRouter('test-key', [math], { modelId: math.id, subject: 'Mathematics', topic: '', question: 'Explain fractions', excerpt: '' }, fetcher), /no longer listed as a free/)
   assert.equal(calls, 1)
 })
+
+test('assessment and Spanish requests use their task instructions and keep the free provider cap', async () => {
+  for (const purpose of ['assessment', 'spanish']) {
+    const calls = []
+    const fetcher = async (url, init) => {
+      calls.push({ url, init })
+      if (calls.length === 1) return new Response(JSON.stringify({ data: math }), { status: 200 })
+      return new Response(JSON.stringify({ model: math.id, choices: [{ message: { content: purpose === 'assessment' ? '{"marks":[]}' : '¡Hola!' } }] }), { status: 200 })
+    }
+    await askOpenRouter('test-key', [math], { modelId: math.id, subject: 'Mathematics', topic: 'Practice', question: 'Learner input', excerpt: '', workspace: 'Current page: Assessments', purpose }, fetcher)
+    const body = JSON.parse(calls[1].init.body)
+    assert.match(body.messages[1].content, /Current page: Assessments/)
+    assert.deepEqual(body.provider.max_price, { prompt: 0, completion: 0, request: 0 })
+    if (purpose === 'assessment') assert.match(body.messages[0].content, /JSON object/)
+    else assert.match(body.messages[0].content, /Spanish conversation partner/)
+  }
+})

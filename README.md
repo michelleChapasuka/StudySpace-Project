@@ -7,9 +7,9 @@ StudySpace is a personal study workspace for mathematics, physics, chemistry and
 - Plan study sessions, run a timer, keep a journal and track progress.
 - Take diagnostic assessments and subject milestones. The refresher programme has a 50-question exam at week 4 and 20-question exams at later four-week milestones. Written theory answers use model answers and marking points for self-marking; built-in exams do not issue certificates.
 - Find topic resource routes and save exact lesson links. Suggested provider routes and wording should be checked on the provider's site.
-- Practise six guided beginner Spanish lessons with browser speech playback and, where supported, microphone transcription. The practice dialogue uses prepared prompts rather than an AI conversation service.
+- Practise six beginner Spanish lessons through guided dialogues or live AI conversations, with browser speech playback and, where supported, microphone transcription.
 - Upload PDF textbooks and get reading suggestions for the selected week or school study block.
-- Optionally connect an OpenRouter key for free-model AI Study Help. The key is kept only in the current tab's memory.
+- Optionally connect an OpenRouter key, remember it in this browser profile, and use AI help throughout the workspace.
 - Export and restore study records as JSON. Optional Supabase setup adds accounts and record sync.
 
 ## Run locally
@@ -40,9 +40,13 @@ These labels are local estimates based on section headings and extracted text, n
 
 ## Optional AI Study Help
 
-Open **Settings → OpenRouter AI**, paste a key, and choose **Connect and find models**. The **AI Study Help** page then offers free text chat models for the selected subject. StudySpace checks the live catalog for text input and output, the chat endpoint, enough context, zero prompt/completion/request pricing, and evidence of subject or general reasoning fit. It never uses OpenRouter's random free router or a paid fallback. Each question checks the chosen model's current price again and sets a zero-price provider cap.
+Open **Settings → OpenRouter AI**, paste a key, leave **Remember on this browser** checked, and choose **Connect and find models**. StudySpace reconnects with that saved key after a refresh. **Ask StudySpace AI** is available from every page, while **AI Study Help** offers subject and topic selection. The AI can use a summary of your current programme's curriculum, plans, time, journal, assessments, mistakes, revision, resources, goals, tasks, certificates, Spanish progress, preferences and uploaded textbook titles. You can turn this context off and preview the exact summary before sending it. Uploaded PDF contents and attachments are excluded.
 
-The key is held in memory for this tab only; reload, sign out or disconnect to clear it. It is not saved to StudySpace records, browser storage, account sync or backups. Requests go directly from this browser to OpenRouter. Use a key with a spend limit in OpenRouter. Only the subject, selected topic, question and any excerpt you paste are sent; uploaded PDFs are not sent automatically. Catalog descriptions are suitability clues, not proof of answer accuracy, so check calculations and factual claims. Free models and rate limits can change, and the feature needs an internet connection and your own key.
+Written answers in built-in milestone exams can receive AI-suggested marks against their rubrics after you finish the exam. Review or adjust those marks before saving; multiple-choice scoring remains automatic. **Spanish Lessons** includes an open AI conversation alongside the guided lessons. Browser speech playback and transcription work where supported.
+
+StudySpace checks the live OpenRouter catalog for text input and output, the chat endpoint, enough context, zero prompt/completion/request pricing, and evidence of subject or general reasoning fit. It never uses OpenRouter's random free router or a paid fallback. Each question checks the chosen model's current price again and sets a zero-price provider cap.
+
+The remembered key is encrypted in this browser profile's IndexedDB with a non-extractable Web Crypto key and is loaded automatically here. It is not saved to the repository, StudySpace records, account sync or JSON backups. Anyone who can use the same browser profile can still use the key; this is device convenience, not a StudySpace login boundary. Uncheck Remember for tab-only use, or choose **Remove saved key** in Settings. **Reset everything** also removes the saved key. Requests go directly from this browser to OpenRouter. Use a key with a spend limit. Catalog descriptions and AI marks are not proof of accuracy, so check calculations and grades. Free models and rate limits can change, and the feature needs an internet connection and your own key.
 
 ## Accounts and updates
 
