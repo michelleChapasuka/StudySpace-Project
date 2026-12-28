@@ -24,6 +24,7 @@ import type { Editor } from './forms'
 import { MilestoneAssessment } from './MilestoneAssessment'
 import { milestoneExamQuestions } from './milestone-exams'
 import { milestonePhaseTopics, milestoneReadiness } from './milestone-access'
+import type { OpenRouterSession } from './openrouter.ts'
 
 type Props = {
   account: string
@@ -36,6 +37,7 @@ type Props = {
   onDelete: (row: Row) => void
   onExport: (rows: Row[]) => void
   onSaveMilestone: (assessment: Row, errors: Row[]) => boolean
+  openRouter: OpenRouterSession
 }
 
 function ProviderLink({ url, children }: { url: string; children: ReactNode }) {
@@ -48,7 +50,7 @@ function ProviderLink({ url, children }: { url: string; children: ReactNode }) {
   ) : null
 }
 
-export function Certificates({ account, data, topics, currentWeek, subjects=refresherSubjects, school=false, onEdit, onDelete, onExport, onSaveMilestone }: Props) {
+export function Certificates({ account, data, topics, currentWeek, subjects=refresherSubjects, school=false, onEdit, onDelete, onExport, onSaveMilestone, openRouter }: Props) {
   const [subject, setSubject] = useState<string>(subjects[0])
   const [phase, setPhase] = useState(Math.floor((currentWeek - 1) / 4))
   const [view, setView] = useState(school?'My certificates':'Milestone pathways')
@@ -369,7 +371,7 @@ export function Certificates({ account, data, topics, currentWeek, subjects=refr
               Saylor certificate guidance <ArrowUpRight size={14} />
             </a>
           </section>
-          {taking && access.ready && <MilestoneAssessment key={subject + endWeek} account={account} subject={subject} endWeek={endWeek} questions={questions} topics={topics} onClose={() => setTaking(false)} onSave={onSaveMilestone}/>}
+          {taking && access.ready && <MilestoneAssessment key={subject + endWeek} account={account} subject={subject} endWeek={endWeek} questions={questions} topics={topics} onClose={() => setTaking(false)} onSave={onSaveMilestone} openRouter={openRouter}/>}
         </>
       ) : (
         <section className="panel portfolio-panel">

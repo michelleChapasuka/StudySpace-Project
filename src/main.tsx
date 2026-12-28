@@ -27,6 +27,7 @@ import {TextbookLibrary} from './TextbookLibrary'
 import {clearTextbooks,useTextbooks} from './textbook-store'
 import {StudySettings} from './StudySettings'
 import {AIStudy} from './AIStudy'
+import {WorkspaceAssistant} from './WorkspaceAssistant'
 import {useOpenRouter,type OpenRouterSession} from './openrouter.ts'
 import {planStudyReset,type ResetOptions} from './study-reset'
 import {resetNonDiagnosticAssessments} from './assessment-reset'
@@ -115,7 +116,7 @@ function Root(){
 type SaveRecords=(changes:{kind:Kind;id:string;row:Row|null}[])=>boolean
 function LearningWorkspace({account,email}:{account:string;email?:string}){
  const records=useRecords(account)
- const openRouter=useOpenRouter()
+ const openRouter=useOpenRouter(account)
  const [choosing,setChoosing]=useState(false)
  useEffect(()=>{
   if(account!=='local'&&records.message!=='Synced to your account')return
@@ -269,7 +270,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose,o
   const changes=planStudyReset(allData,profile?.id||'',options)
   if(changes.length&&!restore(changes))throw new Error('Could not save the reset. Your records were not cleared.')
   const all=options.mode==='everything'
-  if(all)openRouter.forget()
+  if(all&&!await openRouter.forget())throw new Error('Study records were reset, but the saved OpenRouter key could not be removed. Remove it in Settings.')
   for(let index=localStorage.length-1;index>=0;index--){
    const key=localStorage.key(index)
    const draft=key&&(key.startsWith(`studyspace.milestone-draft.${account}.`)||key.startsWith(`studyspace.milestone-draft.v2.${account}.`))
@@ -528,6 +529,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose,o
  function renderCertificates(){
   return <Certificates
    account={account}
+   openRouter={openRouter}
    data={data}
    topics={allTopics}
    currentWeek={week}
@@ -611,7 +613,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose,o
    <Panel title="Programme milestones"><div className="records">{milestones.map(([label,done])=><div className="record" key={label}><span className="subject-icon s0"><Target size={16}/></span><div><strong>{label}</strong></div><Badge>{done?'Complete':'Upcoming'}</Badge></div>)}</div></Panel>
   </>
  }
- const pageContent:Record<Page,()=>ReactNode>={Overview:renderDashboard,Curriculum:renderCurriculum,'Study Planner':renderPlanner,'Study Timer':renderTimer,Journal:renderJournal,Assessments:renderAssessments,Certificates:renderCertificates,Revision:renderRevision,Resources:renderResources,Analytics:renderAnalytics,Goals:renderGoals,'Spanish Lessons':()=> <SpanishLessons progress={data.settings.find(row=>row.id===(profile?profile.id+'-spanish-lessons-v1':'spanish-lessons-v1'))||data.settings.find(row=>row.id==='spanish-lessons-v1')} onSave={row=>update('settings',row)}/>,'AI Study Help':()=> <AIStudy session={openRouter} subjects={subjects} topics={studyTopics} onOpenSettings={()=>go('Settings')}/>,Settings:()=> <StudySettings data={allData} workspace={profile?.id||''} programmeName={profile?profileTitle(profile):'the refresher programme'} preferences={settings} dark={dark} onDark={setDark} onEdit={()=>openEditor('settings',{...settings,id:'preferences'})} onBackup={()=>download('studyspace-backup.json',JSON.stringify(allData,null,2),'application/json')} resetReady={account==='local'||message==='Synced to your account'} onReset={resetStudyData} openRouter={openRouter} onOpenStudyHelp={()=>go('AI Study Help')}/>}
+ const pageContent:Record<Page,()=>ReactNode>={Overview:renderDashboard,Curriculum:renderCurriculum,'Study Planner':renderPlanner,'Study Timer':renderTimer,Journal:renderJournal,Assessments:renderAssessments,Certificates:renderCertificates,Revision:renderRevision,Resources:renderResources,Analytics:renderAnalytics,Goals:renderGoals,'Spanish Lessons':()=> <SpanishLessons progress={data.settings.find(row=>row.id===(profile?profile.id+'-spanish-lessons-v1':'spanish-lessons-v1'))||data.settings.find(row=>row.id==='spanish-lessons-v1')} onSave={row=>update('settings',row)} session={openRouter} onOpenSettings={()=>go('Settings')}/>,'AI Study Help':()=> <AIStudy session={openRouter} subjects={subjects} topics={studyTopics} data={data} books={textbookLibrary.books} active={active} programme={profile?profileTitle(profile):'Refresher'} onOpenSettings={()=>go('Settings')}/>,Settings:()=> <StudySettings data={allData} workspace={profile?.id||''} programmeName={profile?profileTitle(profile):'the refresher programme'} preferences={settings} dark={dark} onDark={setDark} onEdit={()=>openEditor('settings',{...settings,id:'preferences'})} onBackup={()=>download('studyspace-backup.json',JSON.stringify(allData,null,2),'application/json')} resetReady={account==='local'||message==='Synced to your account'} onReset={resetStudyData} openRouter={openRouter} onOpenStudyHelp={()=>go('AI Study Help')}/>}
  const actions:Partial<Record<Page,[Kind,string]>>={Curriculum:['topics','Add topic'],'Study Planner':['plans','Add activity'],Journal:['journal','New entry'],Assessments:['assessments','Add assessment'],Revision:['reviews','Schedule a review'],Resources:['resources','Save resource'],Goals:['goals','Add goal']}
  const action=actions[page]
  return <div className={'shell '+(collapsed?'collapsed ':'')+(drawer?'drawer-open':'')}>
@@ -633,6 +635,7 @@ function App({account,email,profile,data,allData,save,restore,message,onChoose,o
     <footer className="main-footer"><span><CircleHelp size={15}/>{message}</span><span>Africa/Johannesburg · SAST</span></footer>
    </main>
   </div>
+  <WorkspaceAssistant session={openRouter} data={data} topics={allTopics} books={textbookLibrary.books} subjects={subjects} page={page} active={active} programme={profile?profileTitle(profile):'Refresher'} onOpenSettings={()=>go('Settings')}/>
   {notice&&<div className="toast" role="status">{notice}<button className="icon" aria-label="Dismiss" onClick={()=>setNotice('')}><X size={16}/></button></div>}
   {diagnostic&&<Diagnostic subject={diagnostic} onClose={()=>setDiagnostic(null)} onSave={(row,errors)=>save([{kind:'assessments',id:row.id,row},...errors.map(item=>({kind:'errors' as const,id:item.id,row:item}))])}/>}
   {editor&&<RecordForm key={editor.kind+editor.row?.id} editor={editor} allTopics={studyTopics} assessments={data.assessments} subjects={subjects} schoolBlocks={profile?Number(profile.blocks):0} onClose={()=>setEditor(null)} onSave={saveEditor} onUploadTextbook={showTextbookUpload}/>}
